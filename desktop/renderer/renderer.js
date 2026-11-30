@@ -16,7 +16,13 @@ const ocrCopy = byId("ocr-copy");
 const ocrRetry = byId("ocr-retry");
 const ocrCancel = byId("ocr-cancel");
 const ocrError = byId("ocr-error");
+const ocrErrorGuidance = byId("ocr-error-guidance");
 const ocrModel = byId("ocr-model");
+const historyClear = byId("history-clear");
+const historyList = byId("history-list");
+const historyEmpty = byId("history-empty");
+const historyStatus = byId("history-status");
+const historyError = byId("history-error");
 let resultId;
 let savedKey;
 let saving = false;
@@ -28,6 +34,11 @@ const resultKinds = {
   exact: "検証済み",
   approximate: "検証済み · 近似値",
   conditional: "検証済み · 条件付き",
+};
+const sourceLabels = {
+  manual: "手入力",
+  shortcut: "ショートカット",
+  ocr: "画像OCR",
 };
 
 for (const key of "ABCDEFGHIJKLMNOPQRSTUVWYZ") {
@@ -48,6 +59,226 @@ function renderList(element, entries) {
   element.hidden = !element.childElementCount;
 }
 
+function span(className, text = "") {
+  const el = document.createElement("span");
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function hasRichMath(node) {
+  if (!node || typeof node !== "object") return false;
+  if (node.type === "frac" || node.type === "sqrt" || node.type === "sup"
+    || node.type === "sub" || node.type === "sym") {
+    return true;
+  }
+  if (Array.isArray(node.lines)) return node.lines.some(hasRichMath);
+  if (Array.isArray(node.children)) return node.children.some(hasRichMath);
+  return hasRichMath(node.body) || hasRichMath(node.num) || hasRichMath(node.den)
+    || hasRichMath(node.base) || hasRichMath(node.exp) || hasRichMath(node.sub);
+}
+
+function renderMathNode(node) {
+  if (!node || typeof node !== "object") return document.createTextNode("");
+  switch (node.type) {
+    case "row": {
+      const container = span("math-row");
+      for (const child of node.children ?? []) container.append(renderMathNode(child));
+      return container;
+    }
+    case "cond": {
+      const container = span("math-cond");
+      for (const child of node.children ?? []) container.append(renderMathNode(child));
+      return container;
+    }
+    case "num": return span("math-num", node.value);
+    case "var": return span("math-var", node.value);
+    case "fn": return span("math-fn", node.value);
+    case "sym": return span("math-sym", node.value);
+    case "op": return span("math-op", node.value);
+    case "sep": return span("math-sep", node.value === "," ? ", " : `${node.value} `);
+    case "space": return span("math-space", " ");
+    case "text": return span("math-text", node.value);
+    case "unary": {
+      const container = span("math-unary");
+      container.append(span("math-unary-op", node.op), renderMathNode(node.body));
+      return container;
+    }
+    case "frac": {
+      const frac = span("math-frac");
+      const num = span("math-frac-num");
+      num.append(renderMathNode(node.num));
+      const den = span("math-frac-den");
+      den.append(renderMathNode(node.den));
+      frac.append(num, den);
+      return frac;
+    }
+    case "sqrt": {
+      const wrap = span("math-sqrt");
+      const body = span("math-radicand");
+      body.append(renderMathNode(node.body));
+      wrap.append(span("math-sqrt-sign", "√"), body);
+      return wrap;
+    }
+    case "sup": {
+      const wrap = span("math-script");
+      const sup = document.createElement("sup");
+      sup.className = "math-sup";
+      sup.append(renderMathNode(node.exp));
+      wrap.append(renderMathNode(node.base), sup);
+      return wrap;
+    }
+    case "sub": {
+      const wrap = span("math-script");
+      const sub = document.createElement("sub");
+      sub.className = "math-sub";
+      sub.append(renderMathNode(node.sub));
+      wrap.append(renderMathNode(node.base), sub);
+      return wrap;
+    }
+    case "paren": {
+      const wrap = span("math-paren");
+      wrap.append(span("math-delim", node.open), renderMathNode(node.body), span("math-delim", node.close));
+      return wrap;
+    }
+    default:
+      return document.createTextNode("");
+  }
+}
+
+function renderMathDisplay(container, displayTree, fallbackText, rawElement = null) {
+  const text = fallbackText ?? "";
+  container.replaceChildren();
+  if (!text) {
+    container.removeAttribute("aria-label");
+    if (rawElement) {
+      rawElement.textContent = "";
+      rawElement.hidden = true;
+    }
+    return;
+  }
+  container.setAttribute("aria-label", text);
+  if (displayTree?.type === "lines" && Array.isArray(displayTree.lines) && displayTree.lines.length) {
+    for (const line of displayTree.lines) {
+      const lineEl = document.createElement("div");
+      lineEl.className = "math-line";
+      lineEl.append(renderMathNode(line));
+      container.append(lineEl);
+    }
+  } else {
+    container.textContent = text;
+  }
+  if (rawElement) {
+    const showRaw = hasRichMath(displayTree) || /[*^/]/.test(text);
+    rawElement.textContent = showRaw ? `コピー用テキスト: ${text}` : "";
+    rawElement.hidden = !showRaw;
+  }
+}
+
+function renderErrorGuidance(container, guidance, onInsertExample) {
+  container.replaceChildren();
+  if (!guidance) {
+    container.hidden = true;
+    return;
+  }
+  const title = document.createElement("p");
+  title.className = "guidance-title";
+  title.textContent = guidance.title;
+  const hint = document.createElement("p");
+  hint.className = "guidance-hint";
+  hint.textContent = guidance.hint;
+  container.append(title, hint);
+
+  if (Array.isArray(guidance.examples) && guidance.examples.length) {
+    const label = document.createElement("p");
+    label.className = "guidance-examples-label muted";
+    label.textContent = "入力例（クリックで入力欄にセット）:";
+    const list = document.createElement("div");
+    list.className = "example-chips";
+    for (const item of guidance.examples) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "example-chip";
+      button.append(
+        span("example-chip-label", item.label),
+        span("example-chip-value mono", item.value),
+      );
+      button.addEventListener("click", () => onInsertExample(item.value));
+      list.append(button);
+    }
+    container.append(label, list);
+  }
+  container.hidden = false;
+}
+
+function formatTime(isoString) {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function renderHistory(entries, statusText, errorText, actionsDisabled) {
+  const items = Array.isArray(entries) ? entries : [];
+  historyClear.disabled = actionsDisabled || items.length === 0;
+  historyStatus.textContent = statusText || "";
+  historyStatus.hidden = !statusText;
+  showError(historyError, errorText || "");
+  historyEmpty.hidden = items.length > 0;
+  historyList.hidden = items.length === 0;
+  historyList.replaceChildren(...items.map((entry) => {
+    const li = document.createElement("li");
+    li.className = "history-item";
+
+    const meta = document.createElement("div");
+    meta.className = "history-meta";
+    const badge = span(`history-badge source-${entry.source}`, sourceLabels[entry.source] ?? entry.source);
+    const time = span("history-time muted", formatTime(entry.createdAt));
+    meta.append(badge, time);
+    li.append(meta);
+
+    if (entry.question) {
+      const qEl = document.createElement("div");
+      qEl.className = "history-question mono";
+      qEl.textContent = entry.question;
+      li.append(qEl);
+    }
+
+    const ansWrap = document.createElement("div");
+    ansWrap.className = "history-answer math-box compact";
+    renderMathDisplay(ansWrap, entry.answerDisplay, entry.answer);
+    li.append(ansWrap);
+
+    if (Array.isArray(entry.conditions) && entry.conditions.length) {
+      const condEl = document.createElement("p");
+      condEl.className = "history-conditions muted";
+      condEl.textContent = `条件: ${entry.conditions.join("、")}`;
+      li.append(condEl);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.textContent = "解答をコピー";
+    copyBtn.disabled = actionsDisabled;
+    copyBtn.addEventListener("click", () => void invoke(() => api.copyHistory(entry.id), historyError));
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.textContent = "入力欄へ読み込む";
+    loadBtn.disabled = !entry.question;
+    loadBtn.addEventListener("click", () => {
+      question.value = entry.question;
+      question.focus();
+      question.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
+    actions.append(copyBtn, loadBtn);
+    li.append(actions);
+    return li;
+  }));
+}
+
 function updateOcrDraftButtons() {
   const disabled = !canActOnPreview || !ocrDraft.value.trim();
   ocrRecalculate.disabled = disabled;
@@ -56,7 +287,7 @@ function updateOcrDraftButtons() {
 }
 
 function renderOcr(ocr, mathBusy, blocked) {
-  const { phase, message, preview } = ocr;
+  const { phase, message, preview, guidance } = ocr;
   const processing = phase === "selecting" || phase === "recognizing" || phase === "calculating";
   const nextText = preview?.text ?? "";
   if (previewId !== preview?.id) {
@@ -91,7 +322,7 @@ function renderOcr(ocr, mathBusy, blocked) {
 
   const result = preview?.result;
   byId("ocr-result").hidden = !result;
-  byId("ocr-answer").textContent = result?.answer ?? "";
+  renderMathDisplay(byId("ocr-answer"), result?.answerDisplay, result?.answer ?? "", byId("ocr-answer-raw"));
   byId("ocr-result-kind").textContent = result ? (resultKinds[result.kind] ?? "検証済み") : "";
   renderList(byId("ocr-conditions"), result?.conditions);
   byId("ocr-submission").hidden = !preview?.submittedText;
@@ -110,19 +341,34 @@ function renderOcr(ocr, mathBusy, blocked) {
   status.textContent = failed ? "" : message;
   status.hidden = !status.textContent;
   showError(ocrError, failed ? message : "");
+  renderErrorGuidance(ocrErrorGuidance, failed ? guidance : null, (value) => {
+    if (!ocrForm.hidden && !ocrDraft.disabled) {
+      ocrDraft.value = value;
+      updateOcrDraftButtons();
+      ocrDraft.focus();
+    } else {
+      question.value = value;
+      question.focus();
+    }
+  });
 }
 
 function render({ calculation, preferences, activeKey, settingsError,
-  ocr, ocrShortcutActive, ocrShortcutError, calculationBlocked, pix2textAvailable }) {
-  const { phase, message, result } = calculation;
+  ocr, ocrShortcutActive, ocrShortcutError, calculationBlocked, pix2textAvailable,
+  history, historyStatus: nextHistoryStatus, historyError: nextHistoryError }) {
+  const { phase, message, result, guidance } = calculation;
   const busy = phase === "starting" || phase === "working";
   resultId = result?.id;
   solve.disabled = busy || calculationBlocked;
   copy.disabled = busy || calculationBlocked || !result;
   byId("status").textContent = phase === "error" ? "操作を完了できませんでした。" : message;
   showError(byId("error"), phase === "error" ? message : "");
+  renderErrorGuidance(byId("error-guidance"), phase === "error" ? guidance : null, (value) => {
+    question.value = value;
+    question.focus();
+  });
   byId("result").hidden = !result;
-  byId("answer").textContent = result?.answer ?? "";
+  renderMathDisplay(byId("answer"), result?.answerDisplay, result?.answer ?? "", byId("answer-raw"));
   byId("result-kind").textContent = resultKinds[result?.kind] ?? "検証済み";
   renderList(byId("conditions"), result?.conditions);
 
@@ -143,6 +389,7 @@ function render({ calculation, preferences, activeKey, settingsError,
   byId("ocr-shortcut-hint").hidden = !ocrShortcutActive;
   showError(byId("ocr-shortcut-error"), ocrShortcutError);
   renderOcr(ocr, busy, calculationBlocked);
+  renderHistory(history, nextHistoryStatus, nextHistoryError, busy || calculationBlocked);
 }
 
 async function invoke(action, errorElement) {
@@ -173,6 +420,7 @@ byId("solve-form").addEventListener("submit", (event) => {
   void invoke(() => api.solve(question.value), byId("error"));
 });
 copy.addEventListener("click", () => void invoke(() => api.copy(resultId), byId("error")));
+historyClear.addEventListener("click", () => void invoke(api.clearHistory, historyError));
 ocrDraft.addEventListener("input", updateOcrDraftButtons);
 ocrForm.addEventListener("submit", (event) => {
   event.preventDefault();

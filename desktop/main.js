@@ -6,7 +6,10 @@ import {
 } from "electron";
 import { createCalculator } from "./services/calculator.js";
 import { createEngine, MAX_INPUT_LENGTH } from "./services/engine.js";
+import { buildErrorGuidance } from "./services/error-guidance.js";
+import { createSessionHistory } from "./services/history.js";
 import { createLocalOcr, registerOcrScheme } from "./services/local-ocr.js";
+import { buildMathDisplay } from "./services/math-display.js";
 import { createOcrClipboard } from "./services/ocr-clipboard.js";
 import { createOcrWorkflow } from "./services/ocr-workflow.js";
 import { loadPreferences, savePreferences, validOcrModel, validShortcutKey } from "./services/preferences.js";
@@ -31,19 +34,62 @@ let preferences;
 let preferencesPath;
 let settingsError = "";
 let ocrShortcutError = "";
+let history;
+let historyStatus = "";
+let historyError = "";
 let quitting = false;
+
+function decorateCalculation(calcState) {
+  const result = calcState.result
+    ? { ...calcState.result, answerDisplay: buildMathDisplay(calcState.result.answer) }
+    : null;
+  const guidance = calcState.phase === "error"
+    ? buildErrorGuidance(calcState.message, calcState.lastInput)
+    : null;
+  return { ...calcState, result, guidance };
+}
+
+function decorateOcr(ocrState) {
+  const preview = ocrState.preview
+    ? {
+        ...ocrState.preview,
+        result: ocrState.preview.result
+          ? {
+              ...ocrState.preview.result,
+              answerDisplay: buildMathDisplay(ocrState.preview.result.answer),
+            }
+          : null,
+      }
+    : null;
+  const failed = ocrState.phase === "error" || ocrState.phase === "calculation-error";
+  const guidance = failed
+    ? buildErrorGuidance(ocrState.message, preview?.formula || preview?.text || "")
+    : null;
+  return { ...ocrState, preview, guidance };
+}
+
+function decorateHistory() {
+  return (history?.list() ?? []).map((entry) => ({
+    ...entry,
+    questionDisplay: buildMathDisplay(entry.question),
+    answerDisplay: buildMathDisplay(entry.answer),
+  }));
+}
 
 function getState() {
   return {
-    calculation: calculator.getState(),
+    calculation: decorateCalculation(calculator.getState()),
     preferences,
     activeKey: shortcuts.active,
     settingsError,
-    ocr: ocr?.getState() ?? { phase: "idle", message: "", preview: null },
+    ocr: decorateOcr(ocr?.getState() ?? { phase: "idle", message: "", preview: null }),
     ocrShortcutActive: shortcuts.captureActive,
     ocrShortcutError,
     pix2textAvailable,
     calculationBlocked: ocr?.busy === true,
+    history: decorateHistory(),
+    historyStatus,
+    historyError,
   };
 }
 
@@ -183,6 +229,27 @@ function registerIpc() {
     (key) => updatePreferences({ ...preferences, shortcutKey: key }, { rebind: true }));
   handle("ocr-model", ([model, ...rest]) => rest.length === 0 && validOcrModel(model),
     (model) => !ocr?.busy && updatePreferences({ ...preferences, ocrModel: model }));
+  handle("history-copy", ([id, ...rest]) => rest.length === 0 && Number.isSafeInteger(id), (id) => {
+    if (ocr?.busy) return;
+    const entry = history?.find(id);
+    if (!entry) return;
+    try {
+      clipboard.writeText(entry.answer);
+      historyStatus = "履歴の解答をクリップボードにコピーしました。";
+      historyError = "";
+    } catch {
+      historyStatus = "";
+      historyError = "履歴の解答をクリップボードに書き込めませんでした。";
+    }
+    publishState();
+  });
+  handle("history-clear", (args) => args.length === 0, () => {
+    if (history?.clear()) {
+      historyStatus = "計算履歴をクリアしました。";
+      historyError = "";
+      publishState();
+    }
+  });
 }
 
 async function start() {
@@ -192,7 +259,18 @@ async function start() {
   Menu.setApplicationMenu(null);
   preferencesPath = join(app.getPath("userData"), "desktop-preferences.json");
   preferences = loadPreferences(preferencesPath);
-  calculator = createCalculator({ engine: createEngine(), clipboard, onChange: publishState });
+  history = createSessionHistory();
+  const recordSolved = (entry) => {
+    history.add(entry);
+    historyStatus = "";
+    historyError = "";
+  };
+  calculator = createCalculator({
+    engine: createEngine(),
+    clipboard,
+    onChange: publishState,
+    onSolved: recordSolved,
+  });
   shortcuts = createShortcutRegistration({ globalShortcut, onCalculate: onShortcut, onCapture: () => ocr?.start() });
   registerIpc();
 
@@ -231,6 +309,7 @@ async function start() {
       onChange: publishState,
       notify,
       onReview: openWindow,
+      onSolved: recordSolved,
     });
   } catch (error) {
     logStartupFailure("OCR service initialization failed", error);

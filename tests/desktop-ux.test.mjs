@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createCalculator } from "../desktop/services/calculator.js";
+import { buildErrorGuidance } from "../desktop/services/error-guidance.js";
+import { createSessionHistory } from "../desktop/services/history.js";
+import { buildMathDisplay } from "../desktop/services/math-display.js";
+import { createOcrWorkflow } from "../desktop/services/ocr-workflow.js";
+
+function collectTypes(node, types = new Set()) {
+  if (!node || typeof node !== "object") return types;
+  if (node.type) types.add(node.type);
+  if (Array.isArray(node.lines)) for (const line of node.lines) collectTypes(line, types);
+  if (Array.isArray(node.children)) for (const child of node.children) collectTypes(child, types);
+  for (const key of ["body", "num", "den", "base", "exp", "sub"]) {
+    if (node[key]) collectTypes(node[key], types);
+  }
+  return types;
+}
+
+test("buildMathDisplay formats fractions, radicals, powers, functions, and conditions cleanly", () => {
+  const normalLine = buildMathDisplay("y=-(4/3)x+19/24");
+  assert.equal(normalLine.type, "lines");
+  assert.equal(normalLine.lines.length, 1);
+  assert.ok(collectTypes(normalLine).has("frac"));
+  assert.ok(collectTypes(normalLine).has("var"));
+
+  const radicalFraction = buildMathDisplay("(-8+16√2)/3");
+  const radicalTypes = collectTypes(radicalFraction);
+  assert.ok(radicalTypes.has("frac"));
+  assert.ok(radicalTypes.has("sqrt"));
+
+  const derivative = buildMathDisplay("6*x*cos(3*x^2)");
+  const derivativeTypes = collectTypes(derivative);
+  assert.ok(derivativeTypes.has("fn"));
+  assert.ok(derivativeTypes.has("sup"));
+
+  const conditional = buildMathDisplay("x-3（ただし x≠2）");
+  const conditionalTypes = collectTypes(conditional);
+  assert.ok(conditionalTypes.has("cond"));
+
+  const piFraction = buildMathDisplay("√2/(2*pi)");
+  const piTypes = collectTypes(piFraction);
+  assert.ok(piTypes.has("frac"));
+  assert.ok(piTypes.has("sqrt"));
+  assert.ok(piTypes.has("sym"));
+
+  const multiRoots = buildMathDisplay("x=1/2,3");
+  assert.ok(collectTypes(multiRoots).has("frac"));
+  assert.ok(collectTypes(multiRoots).has("sep"));
+
+  const logSub = buildMathDisplay("log_2(x)");
+  assert.ok(collectTypes(logSub).has("sub"));
+  assert.ok(collectTypes(logSub).has("fn"));
+});
+
+test("buildMathDisplay safely falls back on prose, empty, and oversized inputs without throwing", () => {
+  assert.equal(buildMathDisplay(""), null);
+  assert.equal(buildMathDisplay("   "), null);
+
+  const prose = buildMathDisplay("解なし");
+  assert.equal(prose.lines[0].type, "text");
+  assert.equal(prose.lines[0].value, "解なし");
+
+  const huge = buildMathDisplay("x+".repeat(2_000) + "1");
+  assert.equal(huge.type, "lines");
+  assert.equal(huge.lines[0].type, "text");
+  assert.ok(huge.lines[0].value.length <= 2_000);
+});
+
+test("createSessionHistory keeps the latest 20 verified entries in memory and supports safe lookup and clear", () => {
+  let tick = 0;
+  const history = createSessionHistory({
+    maxEntries: 20,
+    now: () => `2026-11-24T00:00:${String(tick++).padStart(2, "0")}.000Z`,
+  });
+  assert.deepEqual(history.list(), []);
+  assert.equal(history.add({ source: "manual", question: "1+1", answer: "" }), null);
+
+  for (let index = 1; index <= 25; index += 1) {
+    history.add({
+      source: index % 3 === 0 ? "ocr" : index % 2 === 0 ? "shortcut" : "manual",
+      question: `${index}+1`,
+      answer: String(index + 1),
+      kind: "exact",
+      conditions: [],
+    });
+  }
+
+  const list = history.list();
+  assert.equal(list.length, 20);
+  assert.equal(list[0].question, "25+1");
+  assert.equal(list[0].answer, "26");
+  assert.equal(list[19].question, "6+1");
+
+  const found = history.find(list[0].id);
+  assert.equal(found?.answer, "26");
+  assert.equal(history.find("not-an-id"), null);
+  assert.equal(history.find(99999), null);
+
+  assert.equal(history.clear(), true);
+  assert.deepEqual(history.list(), []);
+  assert.equal(history.clear(), false);
+});
+
+test("buildErrorGuidance returns actionable hints and examples for common desktop failures", () => {
+  const ambiguousPower = buildErrorGuidance("構造が失われています。", "x2");
+  assert.match(ambiguousPower.title, /指数|乗算/u);
+  assert.ok(ambiguousPower.examples.some((item) => item.value.includes("x^2")));
+
+  const ambiguousFraction = buildErrorGuidance("分母の範囲が曖昧です。", "1/2x=3");
+  assert.match(ambiguousFraction.title, /分数/u);
+  assert.ok(ambiguousFraction.examples.some((item) => item.value.includes("1/(2x)")));
+
+  const timeout = buildErrorGuidance("計算が制限時間内に完了しませんでした。", "x^100");
+  assert.match(timeout.title, /タイムアウト/u);
+
+  const unsupported = buildErrorGuidance("対応するソルバーがありません。", "円の面積を求めよ");
+  assert.match(unsupported.title, /対応形式/u);
+  assert.ok(unsupported.examples.length >= 2);
+
+  const clipboardChanged = buildErrorGuidance("計算中にクリップボードのテキストが変わったため、コピーを中止しました。", "2+3");
+  assert.match(clipboardChanged.title, /クリップボード保護/u);
+
+  assert.equal(buildErrorGuidance(""), null);
+});
+
+test("calculator and OCR workflow record verified solutions into session history without recording failures", async () => {
+  const history = createSessionHistory();
+  let clipboardText = "2+3";
+  let now = 0;
+  const clipboard = {
+    async readText() { return clipboardText; },
+    async writeText(value) { clipboardText = value; },
+    async captureStamp() { return 1; },
+    async writeIfUnchanged(_stamp, value) { clipboardText = value; return true; },
+  };
+  const engine = {
+    async run(mode, input) {
+      if (mode === "initialize") return { ok: true };
+      if (input === "x2") return { ok: false, error: "曖昧なべき乗です。" };
+      return { ok: true, answer: "5", kind: "exact", conditions: [] };
+    },
+    close() {},
+  };
+
+  const calculator = createCalculator({
+    engine,
+    clipboard,
+    onChange() {},
+    onSolved: (entry) => history.add(entry),
+    now: () => now,
+  });
+  await calculator.initialize();
+  await calculator.solveManual("2+3");
+  assert.equal(history.list().length, 1);
+  assert.equal(history.list()[0].source, "manual");
+
+  await calculator.solveManual("x2");
+  assert.equal(history.list().length, 1);
+  assert.equal(calculator.getState().lastInput, "x2");
+
+  clipboardText = "2+3";
+  now += 1_000;
+  await calculator.solveClipboard();
+  assert.equal(history.list().length, 2);
+  assert.equal(history.list()[0].source, "shortcut");
+
+  const ocr = createOcrWorkflow({
+    capture: { async select() { return Uint8Array.of(1); } },
+    recognize: async () => ({
+      model: "pix2text",
+      structuredCandidate: { questionLabel: "", instructionText: "", formulaText: "2+3", rawFormulaText: "2+3" },
+      warnings: [],
+    }),
+    calculator,
+    clipboard,
+    isCalculationBusy: () => false,
+    onChange() {},
+    notify() {},
+    onSolved: (entry) => history.add(entry),
+  });
+  await ocr.start();
+  assert.equal(history.list().length, 3);
+  assert.equal(history.list()[0].source, "ocr");
+  assert.equal(history.list()[0].answer, "5");
+});

@@ -17,10 +17,123 @@ button {
 }
 button.primary { background: #2457d6; border-color: #2457d6; color: white; }
 button.primary:hover:enabled { background: #1948bc; }
-#answer, #ocr-answer {
-  margin: 0 0 0.65rem; padding: 0.75rem; white-space: pre-wrap;
-  background: var(--surface-muted); border-radius: 0.5rem; font-size: 1.1rem;
+
+/* Rich math display */
+.math-box {
+  margin: 0 0 0.5rem; padding: 0.85rem 1rem; overflow-x: auto;
+  background: var(--surface-muted); border-radius: 0.5rem;
+  font-family: "Cambria Math", "STIX Two Math", "Times New Roman", "Yu Mincho", serif;
+  font-size: 1.35rem; line-height: 1.75;
 }
+.math-box.compact {
+  margin: 0.35rem 0 0.45rem; padding: 0.55rem 0.75rem; font-size: 1.12rem; line-height: 1.6;
+}
+.math-line {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem;
+}
+.math-line + .math-line { margin-top: 0.3rem; }
+.math-row, .math-unary, .math-paren, .math-cond {
+  display: inline-flex; align-items: center; flex-wrap: wrap;
+}
+.math-var { font-style: italic; padding-inline: 0.04em; }
+.math-fn { font-style: normal; padding-inline: 0.06em; }
+.math-num { font-style: normal; }
+.math-sym { font-style: normal; padding-inline: 0.04em; }
+.math-op { padding-inline: 0.22em; }
+.math-unary-op { padding-inline-end: 0.06em; }
+.math-sep { padding-inline-end: 0.35em; }
+.math-space { display: inline-block; width: 0.22em; }
+.math-text {
+  font-family: system-ui, -apple-system, "Segoe UI", "Yu Gothic UI", sans-serif;
+  font-size: 0.88em;
+}
+.math-cond {
+  margin-inline-start: 0.45em; font-size: 0.82em; color: var(--muted, #556);
+}
+.math-frac {
+  display: inline-flex; flex-direction: column; align-items: center;
+  vertical-align: middle; margin: 0 0.16em; line-height: 1.15;
+}
+.math-frac-num {
+  padding: 0 0.28em 0.12em; border-bottom: 1.5px solid currentColor;
+  text-align: center; font-size: 0.86em;
+}
+.math-frac-den {
+  padding: 0.14em 0.28em 0; text-align: center; font-size: 0.86em;
+}
+.math-sqrt {
+  display: inline-flex; align-items: stretch; vertical-align: middle; margin-inline: 0.06em;
+}
+.math-sqrt-sign {
+  font-size: 1.05em; line-height: 1.15; margin-inline-end: 0.03em;
+}
+.math-radicand {
+  display: inline-flex; align-items: center;
+  border-top: 1.5px solid currentColor; padding: 0.06em 0.2em 0 0.14em; line-height: 1.2;
+}
+.math-script { display: inline-flex; align-items: baseline; }
+.math-sup, .math-sub { font-size: 0.72em; line-height: 1; }
+.math-sup { vertical-align: super; margin-inline-start: 0.04em; }
+.math-sub { vertical-align: sub; margin-inline-start: 0.04em; }
+.math-delim { padding-inline: 0.04em; font-size: 1.08em; }
+.raw-answer {
+  margin: 0 0 0.55rem; font-size: 0.84rem; overflow-wrap: anywhere;
+}
+
+/* Error guidance card */
+.error-guidance {
+  margin: 0.4rem 0 0.75rem; padding: 0.75rem 0.9rem;
+  background: var(--surface-muted); border-left: 3px solid #2457d6;
+  border-radius: 0.45rem;
+}
+.guidance-title { font-weight: 600; margin-bottom: 0.25rem; }
+.guidance-hint { margin-bottom: 0.45rem; font-size: 0.92rem; }
+.guidance-examples-label { font-size: 0.82rem; margin-bottom: 0.35rem; }
+.example-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.example-chip {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.28rem 0.6rem; font-size: 0.84rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 0.45rem; cursor: pointer;
+}
+.example-chip:hover { border-color: #2457d6; }
+.example-chip-label { color: var(--muted, #556); font-size: 0.78rem; }
+.example-chip-value { font-weight: 500; }
+
+/* Recent calculation history */
+.history-header {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem;
+}
+.history-header h2 { margin-bottom: 0.15rem; }
+.history-caption { font-size: 0.84rem; margin-bottom: 0; }
+.history-list {
+  list-style: none; margin: 0.5rem 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: 0.6rem;
+}
+.history-item {
+  padding: 0.7rem 0.8rem; border: 1px solid var(--line);
+  border-radius: 0.55rem; background: var(--surface);
+}
+.history-meta {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 0.5rem; margin-bottom: 0.3rem;
+}
+.history-badge {
+  display: inline-block; padding: 0.1rem 0.48rem; border-radius: 999px;
+  font-size: 0.74rem; font-weight: 600; background: var(--surface-muted);
+  border: 1px solid var(--line);
+}
+.history-badge.source-ocr { border-color: #2457d6; color: #2457d6; }
+.history-badge.source-shortcut { border-color: #1c7c54; color: #1c7c54; }
+.history-time { font-size: 0.78rem; }
+.history-question {
+  font-size: 0.88rem; white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--muted, #556);
+}
+.history-conditions { font-size: 0.82rem; margin: 0 0 0.4rem; }
+.history-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.history-actions button { padding: 0.28rem 0.65rem; font-size: 0.84rem; }
+
 #conditions, #ocr-conditions { padding-inline-start: 1.4rem; }
 #ocr-image {
   display: block; max-width: 100%; max-height: 15rem; margin: 0 0 0.65rem;

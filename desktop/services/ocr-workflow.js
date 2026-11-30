@@ -114,7 +114,7 @@ function solverInput(input) {
 }
 
 export function createOcrWorkflow({ capture, recognize, calculator, clipboard, isCalculationBusy, onChange, notify,
-  onReview = () => {} }) {
+  onReview = () => {}, onSolved = () => {} }) {
   let state = { phase: "idle", message: "", preview: null };
   let image = null;
   let active = null;
@@ -182,6 +182,7 @@ export function createOcrWorkflow({ capture, recognize, calculator, clipboard, i
       return;
     }
     signal.throwIfAborted();
+    onSolved({ source: "ocr", question: submittedText, ...result });
     const solved = { ...pending, result, metrics: { ...pending.metrics, calculationMs: performance.now() - started } };
     if (stamp == null) {
       report("solved", "解答を検証しました。クリップボードの状態を確認できなかったため、解答は画面に表示しました。", solved);

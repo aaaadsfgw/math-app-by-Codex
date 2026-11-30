@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld("mathStudyLog", {
   setKeepInTray: (enabled) => ipcRenderer.invoke("desktop:keep-in-tray", enabled),
   setShortcutKey: (key) => ipcRenderer.invoke("desktop:shortcut-key", key),
   setOcrModel: (model) => ipcRenderer.invoke("desktop:ocr-model", model),
+  copyHistory: (id) => ipcRenderer.invoke("desktop:history-copy", id),
+  clearHistory: () => ipcRenderer.invoke("desktop:history-clear"),
   onState: (listener) => {
     ipcRenderer.on("desktop:state-changed", (_event, state) => listener(state));
   },

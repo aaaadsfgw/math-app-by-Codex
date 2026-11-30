@@ -2,8 +2,14 @@ import { MAX_INPUT_LENGTH } from "./engine.js";
 
 const SHORTCUT_COOLDOWN_MS = 500;
 
-export function createCalculator({ engine, clipboard, onChange, now = () => performance.now() }) {
-  let state = { phase: "starting", message: "計算エンジンを準備しています。", result: null };
+export function createCalculator({
+  engine,
+  clipboard,
+  onChange,
+  onSolved = () => {},
+  now = () => performance.now(),
+}) {
+  let state = { phase: "starting", message: "計算エンジンを準備しています。", result: null, lastInput: "" };
   let lastShortcutFinished = -Infinity;
   let nextResultId = 0;
   let stopped = false;
@@ -18,8 +24,8 @@ export function createCalculator({ engine, clipboard, onChange, now = () => perf
     return ["starting", "working"].includes(state.phase);
   }
 
-  function failure(error, result = null) {
-    publish({ phase: "error", message: error.message, result });
+  function failure(error, result = null, lastInput = "") {
+    publish({ phase: "error", message: error.message, result, lastInput });
   }
 
   async function solve(mode, input, options) {
@@ -33,9 +39,11 @@ export function createCalculator({ engine, clipboard, onChange, now = () => perf
   async function calculate(mode, question) {
     const shortcut = mode === "shortcut";
     if (stopped || busy() || (shortcut && now() - lastShortcutFinished < SHORTCUT_COOLDOWN_MS)) return false;
-    publish({ phase: "working", message: "計算しています。", result: null });
+    let currentInput = shortcut ? "" : (typeof question === "string" ? question : "");
+    publish({ phase: "working", message: "計算しています。", result: null, lastInput: currentInput });
     try {
       const text = shortcut ? await clipboard.readText() : question;
+      if (typeof text === "string") currentInput = text;
       if (stopped) return false;
       if (typeof text !== "string" || text.length > MAX_INPUT_LENGTH) {
         throw new Error(`問題は ${MAX_INPUT_LENGTH} 文字以内のテキストで入力してください。`);
@@ -54,13 +62,15 @@ export function createCalculator({ engine, clipboard, onChange, now = () => perf
         await clipboard.writeText(outcome.answer);
       }
 
+      onSolved({ source: mode, question: text, ...outcome });
       publish({
         phase: "success",
         message: shortcut ? "計算完了。クリップボードにコピーしました。" : "計算完了。解答を検証しました。",
         result: { id: ++nextResultId, ...outcome },
+        lastInput: text,
       });
     } catch (error) {
-      failure(error);
+      failure(error, null, currentInput);
     } finally {
       if (shortcut) lastShortcutFinished = now();
     }

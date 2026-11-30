@@ -1,6 +1,22 @@
 # Non-AI Math Engine Progress
 
-Last updated: 2026-11-12
+Last updated: 2026-11-24
+
+## 2026-11-24: Windows desktop UX polish (rich math display, session history, error guidance)
+
+- Added a zero-dependency, CSP-safe math display tree formatter
+  (`desktop/services/math-display.js`) and DOM renderer so verified Windows
+  answers render stacked fractions, radicals, powers, subscripts, symbols, and
+  domain conditions cleanly while keeping the exact copyable plain text intact.
+- Added an in-memory session calculation history (`desktop/services/history.js`)
+  that retains up to 20 recent verified results across manual, shortcut, and
+  OCR runs with one-click verified answer copy, reload-to-input, and clear
+  controls (cleared on exit without writing questions/answers to disk).
+- Added actionable error guidance (`desktop/services/error-guidance.js`) with
+  clickable example chips for common syntax, ambiguity, scope, timeout, and
+  clipboard-protection cases without guessing or auto-solving.
+- Updated `docs/windows-desktop.md` and added `tests/desktop-ux.test.mjs`.
+- 1,001 automated tests and the static project check (460 files) passed.
 
 ## 2026-11-12: Windows OCR Phase 4
 

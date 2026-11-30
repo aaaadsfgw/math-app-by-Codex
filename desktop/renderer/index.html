@@ -25,12 +25,14 @@
       <p id="ocr-shortcut-error" role="alert" hidden></p>
       <p id="ocr-status" role="status" hidden></p>
       <p id="ocr-error" role="alert" hidden></p>
+      <div id="ocr-error-guidance" class="error-guidance" hidden></div>
       <form id="ocr-form" hidden>
         <img id="ocr-image" alt="画面で選択した問題文">
         <div id="ocr-result" hidden>
           <h3>画像の計算結果</h3>
           <p id="ocr-result-kind" class="muted"></p>
-          <pre id="ocr-answer" class="mono"></pre>
+          <div id="ocr-answer" class="math-box" role="region" aria-label="画像の計算結果"></div>
+          <p id="ocr-answer-raw" class="raw-answer mono muted" hidden></p>
           <ul id="ocr-conditions" aria-label="解答の条件" hidden></ul>
         </div>
         <div id="ocr-submission" hidden>
@@ -74,12 +76,28 @@
       <h2 id="answer-heading">解答</h2>
       <p id="status" role="status">計算エンジンを準備しています。</p>
       <p id="error" role="alert" hidden></p>
+      <div id="error-guidance" class="error-guidance" hidden></div>
       <div id="result" hidden>
         <p id="result-kind" class="muted"></p>
-        <pre id="answer" class="mono"></pre>
+        <div id="answer" class="math-box" role="region" aria-label="計算結果"></div>
+        <p id="answer-raw" class="raw-answer mono muted" hidden></p>
         <ul id="conditions" class="muted" hidden></ul>
       </div>
       <button id="copy" type="button" disabled>解答をコピー</button>
+    </section>
+
+    <section aria-labelledby="history-heading">
+      <div class="history-header">
+        <div>
+          <h2 id="history-heading">直近の計算履歴</h2>
+          <p class="muted history-caption">起動中の検証済み結果を最大20件まで表示します（終了時に消去）。</p>
+        </div>
+        <button id="history-clear" type="button" disabled>履歴をクリア</button>
+      </div>
+      <p id="history-status" role="status" hidden></p>
+      <p id="history-error" role="alert" hidden></p>
+      <p id="history-empty" class="muted">まだ計算履歴はありません。手入力、ショートカット、または画像から計算するとここに表示されます。</p>
+      <ol id="history-list" class="history-list" hidden></ol>
     </section>
 
     <section aria-labelledby="settings-heading">
