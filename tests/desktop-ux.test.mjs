@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createCalculator } from "../desktop/services/calculator.js";
 import { buildErrorGuidance } from "../desktop/services/error-guidance.js";
@@ -183,4 +184,25 @@ test("calculator and OCR workflow record verified solutions into session history
   assert.equal(history.list().length, 3);
   assert.equal(history.list()[0].source, "ocr");
   assert.equal(history.list()[0].answer, "5");
+});
+
+test("desktop renderer HTML keeps unique IDs, valid ARIA tabs, and matches every script selector", async () => {
+  const html = await readFile(new URL("../desktop/renderer/index.html", import.meta.url), "utf8");
+  const script = await readFile(new URL("../desktop/renderer/renderer.js", import.meta.url), "utf8");
+
+  const ids = [...html.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1]);
+  const idSet = new Set(ids);
+  assert.equal(idSet.size, ids.length, "desktop renderer HTML must not contain duplicate IDs");
+
+  for (const match of script.matchAll(/\bbyId\("([^"]+)"\)/gu)) {
+    assert.ok(idSet.has(match[1]), `Missing DOM element referenced by renderer.js: #${match[1]}`);
+  }
+
+  for (const tab of ["calc", "history", "settings"]) {
+    assert.ok(idSet.has(`tab-${tab}`), `Missing tab button #tab-${tab}`);
+    assert.ok(idSet.has(`panel-${tab}`), `Missing tab panel #panel-${tab}`);
+    assert.match(html, new RegExp(`id="tab-${tab}"[^>]*aria-controls="panel-${tab}"`, "u"));
+    assert.match(html, new RegExp(`id="panel-${tab}"[^>]*role="tabpanel"`, "u"));
+  }
+  assert.match(html, /role="tablist"/u);
 });

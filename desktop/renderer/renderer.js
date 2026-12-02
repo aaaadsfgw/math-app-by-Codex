@@ -2,11 +2,15 @@ const api = window.mathStudyLog;
 const byId = (id) => document.getElementById(id);
 const question = byId("question");
 const solve = byId("solve");
+const clearQuestion = byId("clear-question");
 const copy = byId("copy");
 const shortcutKey = byId("shortcut-key");
 const saveShortcut = byId("save-shortcut");
 const keepInTray = byId("keep-in-tray");
+const ocrStart = byId("ocr-start");
+const ocrPanel = byId("ocr-panel");
 const ocrForm = byId("ocr-form");
+const ocrDetails = byId("ocr-details");
 const ocrImage = byId("ocr-image");
 const ocrDraft = byId("ocr-draft");
 const ocrOriginal = byId("ocr-original");
@@ -23,13 +27,28 @@ const historyList = byId("history-list");
 const historyEmpty = byId("history-empty");
 const historyStatus = byId("history-status");
 const historyError = byId("history-error");
+const historyCountBadge = byId("history-count-badge");
+const settingsAlertDot = byId("settings-alert-dot");
+const appStatusPill = byId("app-status-pill");
+const quickShortcutChip = byId("quick-shortcut-chip");
+const tabButtons = [...document.querySelectorAll(".tab-button")];
+const tabPanels = {
+  calc: byId("panel-calc"),
+  history: byId("panel-history"),
+  settings: byId("panel-settings"),
+};
+
+let activeTab = "calc";
 let resultId;
 let savedKey;
 let saving = false;
 let previewId;
 let previewText = "";
 let previewImage = "";
+let lastOcrPhase = "idle";
 let canActOnPreview = false;
+let calcBusy = false;
+
 const resultKinds = {
   exact: "検証済み",
   approximate: "検証済み · 近似値",
@@ -43,6 +62,26 @@ const sourceLabels = {
 
 for (const key of "ABCDEFGHIJKLMNOPQRSTUVWYZ") {
   shortcutKey.add(new Option(key, key));
+}
+
+function selectTab(name, { focusTab = false } = {}) {
+  if (!(name in tabPanels)) return;
+  activeTab = name;
+  for (const button of tabButtons) {
+    const selected = button.dataset.tab === name;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    if (selected && focusTab) button.focus();
+  }
+  for (const [key, panel] of Object.entries(tabPanels)) {
+    panel.hidden = key !== name;
+  }
+}
+
+function updateQuestionControls() {
+  const hasText = question.value.length > 0;
+  clearQuestion.disabled = calcBusy || !hasText;
 }
 
 function showError(element, message) {
@@ -217,8 +256,39 @@ function formatTime(isoString) {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+function updateStatusPill(calculation, ocr) {
+  let label = "準備完了";
+  let stateClass = "state-ready";
+  if (ocr.phase === "selecting") {
+    label = "範囲選択中";
+    stateClass = "state-working";
+  } else if (ocr.phase === "recognizing") {
+    label = "画像認識中";
+    stateClass = "state-working";
+  } else if (ocr.phase === "calculating") {
+    label = "OCR計算中";
+    stateClass = "state-working";
+  } else if (ocr.phase === "review" || ocr.phase === "error" || ocr.phase === "calculation-error") {
+    label = "確認が必要";
+    stateClass = "state-warn";
+  } else if (calculation.phase === "starting") {
+    label = "準備中";
+    stateClass = "state-working";
+  } else if (calculation.phase === "working") {
+    label = "計算中";
+    stateClass = "state-working";
+  } else if (calculation.phase === "error") {
+    label = "エラー";
+    stateClass = "state-warn";
+  }
+  appStatusPill.textContent = label;
+  appStatusPill.className = `status-pill ${stateClass}`;
+}
+
 function renderHistory(entries, statusText, errorText, actionsDisabled) {
   const items = Array.isArray(entries) ? entries : [];
+  historyCountBadge.textContent = String(items.length);
+  historyCountBadge.hidden = items.length === 0;
   historyClear.disabled = actionsDisabled || items.length === 0;
   historyStatus.textContent = statusText || "";
   historyStatus.hidden = !statusText;
@@ -269,8 +339,9 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
     loadBtn.disabled = !entry.question;
     loadBtn.addEventListener("click", () => {
       question.value = entry.question;
+      updateQuestionControls();
+      selectTab("calc");
       question.focus();
-      question.scrollIntoView({ behavior: "smooth", block: "center" });
     });
 
     actions.append(copyBtn, loadBtn);
@@ -289,15 +360,26 @@ function updateOcrDraftButtons() {
 function renderOcr(ocr, mathBusy, blocked) {
   const { phase, message, preview, guidance } = ocr;
   const processing = phase === "selecting" || phase === "recognizing" || phase === "calculating";
+  const failed = phase === "error" || phase === "calculation-error";
   const nextText = preview?.text ?? "";
+
   if (previewId !== preview?.id) {
     ocrDraft.value = nextText;
     ocrOriginal.open = false;
+    ocrDetails.open = false;
+    if (preview && activeTab !== "calc") selectTab("calc");
   } else if (nextText !== previewText && ocrDraft.value === previewText) {
     ocrDraft.value = nextText;
   }
+  if (phase !== lastOcrPhase && (processing || phase === "review" || failed)) {
+    if (activeTab !== "calc") selectTab("calc");
+  }
   previewId = preview?.id;
   previewText = nextText;
+  lastOcrPhase = phase;
+
+  const showPanel = processing || !!preview || failed || (phase !== "idle" && Boolean(message));
+  ocrPanel.hidden = !showPanel;
 
   const imageUrl = preview?.imageUrl?.startsWith("data:image/png;base64,") ? preview.imageUrl : "";
   if (imageUrl !== previewImage) {
@@ -308,7 +390,7 @@ function renderOcr(ocr, mathBusy, blocked) {
   ocrImage.hidden = !imageUrl;
 
   const modelName = preview?.model === "pix2text" ? "Pix2Text MFR 1.5" : "IBEM";
-  byId("ocr-model-used").textContent = preview?.model ? modelName : "";
+  byId("ocr-model-used").textContent = preview?.model ? `使用モデル: ${modelName}` : "";
   byId("ocr-model-used").hidden = !preview?.model;
   byId("ocr-fields").hidden = !preview?.model;
   byId("ocr-label").textContent = preview?.label || "—";
@@ -337,7 +419,6 @@ function renderOcr(ocr, mathBusy, blocked) {
   ocrCancel.hidden = !processing && !preview;
   ocrCancel.textContent = processing || phase === "review" ? "キャンセル" : "閉じる";
   const status = byId("ocr-status");
-  const failed = phase === "error" || phase === "calculation-error";
   status.textContent = failed ? "" : message;
   status.hidden = !status.textContent;
   showError(ocrError, failed ? message : "");
@@ -348,23 +429,30 @@ function renderOcr(ocr, mathBusy, blocked) {
       ocrDraft.focus();
     } else {
       question.value = value;
+      updateQuestionControls();
       question.focus();
     }
   });
 }
 
 function render({ calculation, preferences, activeKey, settingsError,
-  ocr, ocrShortcutActive, ocrShortcutError, calculationBlocked, pix2textAvailable,
+  ocr, ocrAvailable, ocrShortcutActive, ocrShortcutError, calculationBlocked, pix2textAvailable,
   history, historyStatus: nextHistoryStatus, historyError: nextHistoryError }) {
   const { phase, message, result, guidance } = calculation;
   const busy = phase === "starting" || phase === "working";
+  calcBusy = busy || calculationBlocked;
   resultId = result?.id;
-  solve.disabled = busy || calculationBlocked;
-  copy.disabled = busy || calculationBlocked || !result;
+  solve.disabled = calcBusy;
+  copy.disabled = calcBusy || !result;
+  ocrStart.disabled = !ocrAvailable || calcBusy;
+  updateQuestionControls();
+  updateStatusPill(calculation, ocr);
+
   byId("status").textContent = phase === "error" ? "操作を完了できませんでした。" : message;
   showError(byId("error"), phase === "error" ? message : "");
   renderErrorGuidance(byId("error-guidance"), phase === "error" ? guidance : null, (value) => {
     question.value = value;
+    updateQuestionControls();
     question.focus();
   });
   byId("result").hidden = !result;
@@ -382,14 +470,21 @@ function render({ calculation, preferences, activeKey, settingsError,
   ocrModel.options[0].textContent = pix2textAvailable ? "自動（Pix2Text）" : "自動（IBEM）";
   ocrModel.disabled = saving || calculationBlocked;
   byId("ocr-model-hint").hidden = pix2textAvailable;
-  byId("shortcut-status").textContent = activeKey
-    ? `Ctrl+Shift+${activeKey} · クリップボードの数式を計算`
+
+  const shortcutLabel = activeKey
+    ? `Ctrl+Shift+${activeKey} · クリップボード計算`
     : `Ctrl+Shift+${savedKey} · 未登録`;
+  byId("shortcut-status").textContent = shortcutLabel;
+  quickShortcutChip.textContent = shortcutLabel;
+  quickShortcutChip.classList.toggle("is-warn", !activeKey);
+
   showError(byId("settings-error"), settingsError);
   byId("ocr-shortcut-hint").hidden = !ocrShortcutActive;
   showError(byId("ocr-shortcut-error"), ocrShortcutError);
+  settingsAlertDot.hidden = !settingsError && !ocrShortcutError && Boolean(activeKey);
+
   renderOcr(ocr, busy, calculationBlocked);
-  renderHistory(history, nextHistoryStatus, nextHistoryError, busy || calculationBlocked);
+  renderHistory(history, nextHistoryStatus, nextHistoryError, calcBusy);
 }
 
 async function invoke(action, errorElement) {
@@ -415,6 +510,35 @@ async function save(action) {
   }
 }
 
+for (const button of tabButtons) {
+  button.addEventListener("click", () => selectTab(button.dataset.tab));
+  button.addEventListener("keydown", (event) => {
+    const currentIndex = tabButtons.indexOf(button);
+    let nextIndex = -1;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabButtons.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabButtons.length - 1;
+    if (nextIndex >= 0) {
+      event.preventDefault();
+      selectTab(tabButtons[nextIndex].dataset.tab, { focusTab: true });
+    }
+  });
+}
+
+ocrStart.addEventListener("click", () => void invoke(api.startOcr, ocrError));
+question.addEventListener("input", updateQuestionControls);
+question.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !solve.disabled) {
+    event.preventDefault();
+    void invoke(() => api.solve(question.value), byId("error"));
+  }
+});
+clearQuestion.addEventListener("click", () => {
+  question.value = "";
+  updateQuestionControls();
+  question.focus();
+});
 byId("solve-form").addEventListener("submit", (event) => {
   event.preventDefault();
   void invoke(() => api.solve(question.value), byId("error"));

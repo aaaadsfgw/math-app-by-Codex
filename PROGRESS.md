@@ -1,6 +1,20 @@
 # Non-AI Math Engine Progress
 
-Last updated: 2026-11-24
+Last updated: 2026-12-02
+
+## 2026-12-02: Windows desktop layout polish and superscript fix
+
+- Fixed superscript/subscript positioning inside Flexbox math rows
+  (`desktop/renderer/styles.css`) so powers (`x^2`) and subscripts (`log_2`)
+  align cleanly above/below the baseline.
+- Reorganized the Windows desktop window into a compact status header, quick
+  capture/shortcut bar (with one-click `ocr-start` IPC trigger), and an
+  ARIA-accessible three-tab layout (`計算`, `履歴`, `設定`) with keyboard
+  arrow navigation, `Ctrl+Enter` solve shortcut, input clear button, and
+  auto-tab switching for active OCR flows and history reload.
+- Added renderer DOM/tab contract coverage to `tests/desktop-ux.test.mjs` and
+  updated `docs/windows-desktop.md`.
+- 1,002 automated tests and the static project check (460 files) passed.
 
 ## 2026-11-24: Windows desktop UX polish (rich math display, session history, error guidance)
 

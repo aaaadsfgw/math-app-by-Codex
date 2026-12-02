@@ -10,118 +10,186 @@
   <script defer src="./renderer.js"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <span class="brand" aria-hidden="true">∑</span>
-      <div>
-        <h1>Math Study Log</h1>
-        <p class="muted">Windows · オフライン計算</p>
+  <main class="app-shell">
+    <header class="app-header">
+      <div class="header-identity">
+        <span class="brand" aria-hidden="true">∑</span>
+        <div>
+          <h1>Math Study Log</h1>
+          <p class="muted header-subtitle">Windows · オフライン検算計算</p>
+        </div>
       </div>
+      <span id="app-status-pill" class="status-pill state-working" role="status" aria-live="polite">準備中</span>
     </header>
 
-    <section aria-labelledby="ocr-heading">
-      <h2 id="ocr-heading">画像から計算する</h2>
-      <p id="ocr-shortcut-hint" class="muted"><kbd>Ctrl+Shift+X</kbd> を押し、画面上の問題をドラッグで囲みます。解答が検証できると自動でコピーします。</p>
-      <p id="ocr-shortcut-error" role="alert" hidden></p>
-      <p id="ocr-status" role="status" hidden></p>
-      <p id="ocr-error" role="alert" hidden></p>
-      <div id="ocr-error-guidance" class="error-guidance" hidden></div>
-      <form id="ocr-form" hidden>
-        <img id="ocr-image" alt="画面で選択した問題文">
-        <div id="ocr-result" hidden>
-          <h3>画像の計算結果</h3>
-          <p id="ocr-result-kind" class="muted"></p>
-          <div id="ocr-answer" class="math-box" role="region" aria-label="画像の計算結果"></div>
-          <p id="ocr-answer-raw" class="raw-answer mono muted" hidden></p>
-          <ul id="ocr-conditions" aria-label="解答の条件" hidden></ul>
-        </div>
-        <div id="ocr-submission" hidden>
-          <h3>計算エンジンに渡した問題文</h3>
-          <pre id="ocr-submitted" class="mono"></pre>
-        </div>
-        <p id="ocr-model-used" class="muted" hidden></p>
-        <dl id="ocr-fields" hidden>
-          <dt>問題番号</dt><dd id="ocr-label"></dd>
-          <dt>指示文</dt><dd id="ocr-instruction"></dd>
-          <dt>数式</dt><dd><output id="ocr-formula" class="mono"></output></dd>
-        </dl>
-        <ul id="ocr-warnings" aria-label="認識時の警告" hidden></ul>
-        <label for="ocr-draft">認識内容を修正</label>
-        <p id="ocr-preview-note" class="muted">画像と照らし合わせ、読み取り違いがあれば修正してください。</p>
-        <textarea id="ocr-draft" class="mono" maxlength="4096" rows="3" required aria-describedby="ocr-preview-note"></textarea>
-        <details id="ocr-original" hidden>
-          <summary id="ocr-raw-title">認識時の出力</summary>
-          <pre id="ocr-raw" class="mono"></pre>
-        </details>
-        <div class="ocr-actions">
-          <button id="ocr-recalculate" class="primary" type="submit" disabled>再計算</button>
-          <button id="ocr-copy-answer" type="button" disabled hidden>解答をコピー</button>
-          <button id="ocr-retry" type="button" disabled>再認識</button>
-          <button id="ocr-copy" type="button" disabled>問題文をコピー</button>
-        </div>
-      </form>
-      <button id="ocr-cancel" type="button" hidden>キャンセル</button>
-    </section>
-
-    <section aria-labelledby="input-heading">
-      <h2 id="input-heading">数式を入力</h2>
-      <form id="solve-form">
-        <label for="question" class="sr-only">問題文または数式</label>
-        <textarea id="question" maxlength="4096" rows="3" required placeholder="例　2x^2-7x+3=0"></textarea>
-        <button id="solve" class="primary" type="submit" disabled>計算する</button>
-      </form>
-    </section>
-
-    <section aria-labelledby="answer-heading">
-      <h2 id="answer-heading">解答</h2>
-      <p id="status" role="status">計算エンジンを準備しています。</p>
-      <p id="error" role="alert" hidden></p>
-      <div id="error-guidance" class="error-guidance" hidden></div>
-      <div id="result" hidden>
-        <p id="result-kind" class="muted"></p>
-        <div id="answer" class="math-box" role="region" aria-label="計算結果"></div>
-        <p id="answer-raw" class="raw-answer mono muted" hidden></p>
-        <ul id="conditions" class="muted" hidden></ul>
+    <div class="quick-bar" aria-label="クイック操作">
+      <button id="ocr-start" class="button-ocr" type="button" disabled>
+        <span>画面を囲んで計算</span>
+        <kbd>Ctrl+Shift+X</kbd>
+      </button>
+      <div class="quick-shortcuts">
+        <span id="quick-shortcut-chip" class="shortcut-chip muted">Ctrl+Shift+Y · クリップボード計算</span>
       </div>
-      <button id="copy" type="button" disabled>解答をコピー</button>
-    </section>
+    </div>
 
-    <section aria-labelledby="history-heading">
-      <div class="history-header">
-        <div>
-          <h2 id="history-heading">直近の計算履歴</h2>
-          <p class="muted history-caption">起動中の検証済み結果を最大20件まで表示します（終了時に消去）。</p>
+    <p id="ocr-shortcut-error" class="inline-alert" role="alert" hidden></p>
+
+    <nav class="tab-bar" role="tablist" aria-label="画面切り替え">
+      <button id="tab-calc" class="tab-button is-active" type="button" role="tab" aria-selected="true" aria-controls="panel-calc" data-tab="calc">
+        計算
+      </button>
+      <button id="tab-history" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-history" data-tab="history" tabindex="-1">
+        <span>履歴</span>
+        <span id="history-count-badge" class="tab-badge" hidden>0</span>
+      </button>
+      <button id="tab-settings" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="panel-settings" data-tab="settings" tabindex="-1">
+        <span>設定</span>
+        <span id="settings-alert-dot" class="tab-alert-dot" aria-label="設定に注意があります" hidden></span>
+      </button>
+    </nav>
+
+    <div id="panel-calc" class="tab-panel" role="tabpanel" aria-labelledby="tab-calc">
+      <section id="ocr-panel" class="card ocr-card" aria-labelledby="ocr-heading" hidden>
+        <div class="section-top">
+          <div>
+            <h2 id="ocr-heading">画像からの計算</h2>
+            <p id="ocr-model-used" class="muted meta-caption" hidden></p>
+          </div>
+          <button id="ocr-cancel" class="button-subtle" type="button" hidden>閉じる</button>
         </div>
-        <button id="history-clear" type="button" disabled>履歴をクリア</button>
-      </div>
-      <p id="history-status" role="status" hidden></p>
-      <p id="history-error" role="alert" hidden></p>
-      <p id="history-empty" class="muted">まだ計算履歴はありません。手入力、ショートカット、または画像から計算するとここに表示されます。</p>
-      <ol id="history-list" class="history-list" hidden></ol>
-    </section>
+        <p id="ocr-status" class="status-banner" role="status" hidden></p>
+        <p id="ocr-error" role="alert" hidden></p>
+        <div id="ocr-error-guidance" class="error-guidance" hidden></div>
 
-    <section aria-labelledby="settings-heading">
-      <h2 id="settings-heading">ショートカットと常駐</h2>
-      <p id="shortcut-status" role="status"></p>
-      <p id="settings-error" role="alert" hidden></p>
-      <form id="shortcut-form">
-        <label for="shortcut-key">クリップボード計算のキー</label>
-        <span class="key-row">
-          <span aria-hidden="true">Ctrl+Shift+</span>
-          <select id="shortcut-key" disabled></select>
-          <button id="save-shortcut" type="submit" disabled>登録</button>
-        </span>
-      </form>
-      <label class="checkbox-row"><input id="keep-in-tray" type="checkbox" disabled> ウィンドウを閉じても常駐する</label>
-      <label for="ocr-model">数式OCRモデル</label>
-      <select id="ocr-model" disabled>
-        <option value="auto">自動</option>
-        <option value="pix2text">Pix2Text MFR 1.5</option>
-        <option value="ibem">IBEM</option>
-      </select>
-      <p id="ocr-model-hint" class="muted" hidden>Pix2Textを使うには「Setup Math Study Log.cmd」を実行してください。</p>
-      <p class="muted">完全に終了するには、通知領域のアイコンから「完全終了」を選びます。</p>
-    </section>
+        <form id="ocr-form" hidden>
+          <img id="ocr-image" alt="画面で選択した問題文">
+
+          <div id="ocr-result" class="result-block" hidden>
+            <div class="result-top">
+              <span id="ocr-result-kind" class="verified-badge">検証済み</span>
+              <button id="ocr-copy-answer" class="primary" type="button" disabled hidden>解答をコピー</button>
+            </div>
+            <div id="ocr-answer" class="math-box" role="region" aria-label="画像の計算結果"></div>
+            <p id="ocr-answer-raw" class="raw-answer mono muted" hidden></p>
+            <ul id="ocr-conditions" class="condition-list" aria-label="解答の条件" hidden></ul>
+          </div>
+
+          <ul id="ocr-warnings" class="warning-list" aria-label="認識時の警告" hidden></ul>
+
+          <div class="draft-block">
+            <label for="ocr-draft">認識内容の確認・修正</label>
+            <p id="ocr-preview-note" class="muted field-note">読み取り違いがあれば修正して「再計算」を押してください。</p>
+            <textarea id="ocr-draft" class="mono" maxlength="4096" rows="2" required aria-describedby="ocr-preview-note"></textarea>
+            <div class="ocr-actions">
+              <button id="ocr-recalculate" class="primary" type="submit" disabled>再計算</button>
+              <button id="ocr-retry" type="button" disabled>再認識</button>
+              <button id="ocr-copy" type="button" disabled>問題文をコピー</button>
+            </div>
+          </div>
+
+          <details id="ocr-details" class="ocr-details">
+            <summary>認識の詳細（切り出し内容・元の出力）</summary>
+            <div class="ocr-details-body">
+              <div id="ocr-submission" hidden>
+                <h3>計算エンジンに渡した問題文</h3>
+                <pre id="ocr-submitted" class="mono"></pre>
+              </div>
+              <dl id="ocr-fields" hidden>
+                <dt>問題番号</dt><dd id="ocr-label"></dd>
+                <dt>指示文</dt><dd id="ocr-instruction"></dd>
+                <dt>数式</dt><dd><output id="ocr-formula" class="mono"></output></dd>
+              </dl>
+              <details id="ocr-original" hidden>
+                <summary id="ocr-raw-title">認識時の出力</summary>
+                <pre id="ocr-raw" class="mono"></pre>
+              </details>
+            </div>
+          </details>
+        </form>
+      </section>
+
+      <section class="card workspace-card" aria-labelledby="input-heading">
+        <div class="section-top">
+          <h2 id="input-heading">数式を入力して計算</h2>
+          <span class="shortcut-hint muted"><kbd>Ctrl+Enter</kbd> で計算</span>
+        </div>
+
+        <form id="solve-form">
+          <label for="question" class="sr-only">問題文または数式</label>
+          <textarea id="question" maxlength="4096" rows="3" required placeholder="例: 2x^2-7x+3=0 / (x+2)(x-3) を展開せよ / ∫_0^1 x^2 dx"></textarea>
+          <div class="form-actions">
+            <button id="solve" class="primary" type="submit" disabled>計算する</button>
+            <button id="clear-question" type="button" disabled>入力をクリア</button>
+          </div>
+        </form>
+
+        <div class="answer-divider" aria-labelledby="answer-heading">
+          <div class="result-top">
+            <h3 id="answer-heading">解答</h3>
+            <button id="copy" type="button" disabled>解答をコピー</button>
+          </div>
+          <p id="status" class="muted status-line" role="status">計算エンジンを準備しています。</p>
+          <p id="error" role="alert" hidden></p>
+          <div id="error-guidance" class="error-guidance" hidden></div>
+          <div id="result" class="result-block" hidden>
+            <p id="result-kind" class="verified-badge">検証済み</p>
+            <div id="answer" class="math-box" role="region" aria-label="計算結果"></div>
+            <p id="answer-raw" class="raw-answer mono muted" hidden></p>
+            <ul id="conditions" class="condition-list muted" hidden></ul>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="panel-history" class="tab-panel" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <section class="card" aria-labelledby="history-heading">
+        <div class="history-header">
+          <div>
+            <h2 id="history-heading">直近の計算履歴</h2>
+            <p class="muted history-caption">起動中の検証済み結果を最大20件まで表示します（終了時に消去）。</p>
+          </div>
+          <button id="history-clear" type="button" disabled>履歴をクリア</button>
+        </div>
+        <p id="history-status" class="status-banner" role="status" hidden></p>
+        <p id="history-error" role="alert" hidden></p>
+        <p id="history-empty" class="empty-state muted">まだ計算履歴はありません。<br>手入力、ショートカット、または「画面を囲んで計算」を使うとここに並びます。</p>
+        <ol id="history-list" class="history-list" hidden></ol>
+      </section>
+    </div>
+
+    <div id="panel-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <section class="card" aria-labelledby="settings-heading">
+        <h2 id="settings-heading">ショートカットと常駐</h2>
+        <p id="shortcut-status" class="status-banner" role="status"></p>
+        <p id="settings-error" role="alert" hidden></p>
+
+        <form id="shortcut-form" class="setting-group">
+          <label for="shortcut-key">クリップボード計算のキー</label>
+          <span class="key-row">
+            <span aria-hidden="true">Ctrl+Shift+</span>
+            <select id="shortcut-key" disabled></select>
+            <button id="save-shortcut" type="submit" disabled>登録</button>
+          </span>
+        </form>
+
+        <div class="setting-group">
+          <p id="ocr-shortcut-hint" class="muted setting-note"><kbd>Ctrl+Shift+X</kbd> で画面上の問題をドラッグ選択し、検証済みの解答を自動コピーします。</p>
+          <label class="checkbox-row"><input id="keep-in-tray" type="checkbox" disabled> ウィンドウを閉じても通知領域に常駐する</label>
+        </div>
+
+        <div class="setting-group">
+          <label for="ocr-model">数式OCRモデル</label>
+          <select id="ocr-model" disabled>
+            <option value="auto">自動</option>
+            <option value="pix2text">Pix2Text MFR 1.5</option>
+            <option value="ibem">IBEM</option>
+          </select>
+          <p id="ocr-model-hint" class="muted setting-note" hidden>Pix2Textを使うには「Setup Math Study Log.cmd」を実行してください。</p>
+        </div>
+
+        <p class="muted setting-footer">完全に終了するには、通知領域のアイコンを右クリックして「完全終了」を選びます。</p>
+      </section>
+    </div>
   </main>
 </body>
 </html>

@@ -83,6 +83,7 @@ function getState() {
     activeKey: shortcuts.active,
     settingsError,
     ocr: decorateOcr(ocr?.getState() ?? { phase: "idle", message: "", preview: null }),
+    ocrAvailable: Boolean(ocr),
     ocrShortcutActive: shortcuts.captureActive,
     ocrShortcutError,
     pix2textAvailable,
@@ -217,6 +218,9 @@ function registerIpc() {
     (id) => !ocr?.busy && calculator.copy(id));
   handle("ocr-copy", ([id, text, ...rest]) => rest.length === 0 && Number.isSafeInteger(id)
     && typeof text === "string" && text.length <= MAX_INPUT_LENGTH, (id, text) => ocr?.copy(id, text));
+  handle("ocr-start", (args) => args.length === 0, () => {
+    if (ocr && !ocr.busy) void ocr.start();
+  });
   handle("ocr-recalculate", ([id, text, ...rest]) => rest.length === 0 && Number.isSafeInteger(id)
     && typeof text === "string" && text.length <= MAX_INPUT_LENGTH, (id, text) => ocr?.recalculate(id, text));
   handle("ocr-copy-answer", ([id, ...rest]) => rest.length === 0 && Number.isSafeInteger(id),
