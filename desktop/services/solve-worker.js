@@ -23,6 +23,30 @@ const symbolicOperations = Object.freeze({
   simplify: simplifySymbolic,
 });
 
+function normalizeTraceSteps(solverResult) {
+  const source = Array.isArray(solverResult?.solutionTrace) && solverResult.solutionTrace.length
+    ? solverResult.solutionTrace
+    : Array.isArray(solverResult?.steps) ? solverResult.steps : [];
+  const normalized = [];
+  for (const raw of source.slice(0, 30)) {
+    if (typeof raw === "string") {
+      const content = raw.trim().slice(0, 500);
+      if (content) normalized.push({ type: "transformation", content, explanation: "" });
+      continue;
+    }
+    if (!raw || typeof raw !== "object") continue;
+    const content = String(raw.content ?? "").trim().slice(0, 500);
+    const explanation = String(raw.explanation ?? "").trim().slice(0, 500);
+    if (!content && !explanation) continue;
+    normalized.push({
+      type: String(raw.type ?? "transformation").trim() || "transformation",
+      content,
+      explanation,
+    });
+  }
+  return normalized;
+}
+
 function failure(message) {
   return { ok: false, error: message.replace(/ページから取得またはOCRも利用できます。$/u, "") };
 }
@@ -60,6 +84,10 @@ async function calculate({ mode, input }) {
     answer,
     kind: workflow.resultKind,
     conditions: workflow.solverResult.conditions ?? [],
+    category: String(workflow.classification?.primary ?? "").trim(),
+    approximateAnswer: String(workflow.solverResult?.approximateAnswer ?? "").trim(),
+    verification: String(workflow.solverResult?.verification ?? "").trim(),
+    steps: normalizeTraceSteps(workflow.solverResult),
   };
 }
 

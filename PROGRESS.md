@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-02
 
+## 2026-12-02: Windows desktop calculation steps and verification evidence
+
+- Passed structured `solutionTrace` / `steps`, `verification`, `category`, and
+  `approximateAnswer` through `desktop/services/solve-worker.js`,
+  `calculator.js`, `history.js`, and `desktop/main.js` (with math formatting
+  for both standalone expressions and labeled step lines in `math-display.js`).
+- Added collapsible "計算過程と検算の根拠" panels (plus optional approximate
+  values) across manual/shortcut results, OCR results, and recent session
+  history cards while keeping clipboard writes strictly to the verified answer.
+- Updated `docs/windows-desktop.md`, `tests/desktop-ux.test.mjs`, and
+  `tests/desktop-ocr-workflow.test.mjs`.
+- 1,003 automated tests and the static project check (460 files) passed.
+
 ## 2026-12-02: Windows desktop layout polish and superscript fix
 
 - Fixed superscript/subscript positioning inside Flexbox math rows

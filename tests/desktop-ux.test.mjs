@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createCalculator } from "../desktop/services/calculator.js";
+import { createEngine } from "../desktop/services/engine.js";
 import { buildErrorGuidance } from "../desktop/services/error-guidance.js";
 import { createSessionHistory } from "../desktop/services/history.js";
 import { buildMathDisplay } from "../desktop/services/math-display.js";
@@ -52,6 +53,12 @@ test("buildMathDisplay formats fractions, radicals, powers, functions, and condi
   const logSub = buildMathDisplay("log_2(x)");
   assert.ok(collectTypes(logSub).has("sub"));
   assert.ok(collectTypes(logSub).has("fn"));
+
+  const labeledStep = buildMathDisplay("導関数: 6*x*cos(3*x^2)");
+  const labeledTypes = collectTypes(labeledStep);
+  assert.ok(labeledTypes.has("text"));
+  assert.ok(labeledTypes.has("fn"));
+  assert.ok(labeledTypes.has("sup"));
 });
 
 test("buildMathDisplay safely falls back on prose, empty, and oversized inputs without throwing", () => {
@@ -205,4 +212,38 @@ test("desktop renderer HTML keeps unique IDs, valid ARIA tabs, and matches every
     assert.match(html, new RegExp(`id="panel-${tab}"[^>]*role="tabpanel"`, "u"));
   }
   assert.match(html, /role="tablist"/u);
+});
+
+test("desktop worker exposes calculation steps, verification evidence, and approximation into results and history", async (t) => {
+  const history = createSessionHistory();
+  const engine = createEngine();
+  const calculator = createCalculator({
+    engine,
+    clipboard: { async readText() { return ""; }, async writeText() {} },
+    onChange() {},
+    onSolved: (entry) => history.add(entry),
+  });
+  t.after(() => calculator.close());
+  await calculator.initialize();
+
+  await calculator.solveManual("3x^2+2x-2=0");
+  const quad = calculator.getState().result;
+  assert.equal(quad.category, "二次方程式");
+  assert.ok(Array.isArray(quad.steps) && quad.steps.length >= 2);
+  assert.match(quad.verification, /代入|判別式/u);
+  assert.ok(quad.approximateAnswer.length > 0);
+
+  await calculator.solveManual("∫_0^1 x^2 dx");
+  const integral = calculator.getState().result;
+  assert.equal(integral.answer, "1/3");
+  assert.ok(Array.isArray(integral.steps) && integral.steps.length >= 3);
+  assert.match(integral.verification, /再計算|原始関数/u);
+
+  const saved = history.list();
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].answer, "1/3");
+  assert.equal(saved[0].steps.length, integral.steps.length);
+  assert.equal(saved[0].verification, integral.verification);
+  assert.equal(saved[1].category, "二次方程式");
+  assert.equal(saved[1].approximateAnswer, quad.approximateAnswer);
 });

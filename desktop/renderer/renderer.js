@@ -48,6 +48,7 @@ let previewImage = "";
 let lastOcrPhase = "idle";
 let canActOnPreview = false;
 let calcBusy = false;
+const openHistoryProcessIds = new Set();
 
 const resultKinds = {
   exact: "検証済み",
@@ -58,6 +59,18 @@ const sourceLabels = {
   manual: "手入力",
   shortcut: "ショートカット",
   ocr: "画像OCR",
+};
+const stepTypeLabels = {
+  input: "入力",
+  strategy: "方針",
+  constraint: "条件",
+  rule: "規則",
+  transformation: "変形",
+  "guided-transformation": "変形",
+  verification: "検算",
+  conclusion: "結論",
+  result: "結果",
+  answer: "結果",
 };
 
 for (const key of "ABCDEFGHIJKLMNOPQRSTUVWYZ") {
@@ -214,6 +227,91 @@ function renderMathDisplay(container, displayTree, fallbackText, rawElement = nu
   }
 }
 
+function renderApprox(element, answer, approximateAnswer) {
+  const approx = typeof approximateAnswer === "string" ? approximateAnswer.trim() : "";
+  const cleanAnswer = typeof answer === "string" ? answer.trim() : "";
+  const show = Boolean(approx) && !cleanAnswer.includes(approx);
+  element.textContent = show ? `近似値: ${approx}` : "";
+  element.hidden = !show;
+}
+
+function renderProcessContent(container, result) {
+  container.replaceChildren();
+  if (!result) return;
+  const steps = Array.isArray(result.steps) ? result.steps : [];
+  const verification = typeof result.verification === "string" ? result.verification.trim() : "";
+  const category = typeof result.category === "string" ? result.category.trim() : "";
+
+  if (category) {
+    const catEl = document.createElement("p");
+    catEl.className = "process-category muted";
+    catEl.textContent = `分類: ${category}`;
+    container.append(catEl);
+  }
+
+  if (steps.length) {
+    const list = document.createElement("ol");
+    list.className = "process-steps";
+    steps.forEach((step, index) => {
+      const item = document.createElement("li");
+      item.className = "process-step";
+
+      const head = document.createElement("div");
+      head.className = "process-step-head";
+      head.append(
+        span("process-step-index", `${index + 1}`),
+        span(`process-step-badge type-${step.type}`, stepTypeLabels[step.type] ?? "過程"),
+      );
+      item.append(head);
+
+      if (step.content) {
+        const mathEl = document.createElement("div");
+        mathEl.className = "process-step-math";
+        renderMathDisplay(mathEl, step.contentDisplay, step.content);
+        item.append(mathEl);
+      }
+      if (step.explanation) {
+        const note = document.createElement("p");
+        note.className = "process-step-note muted";
+        note.textContent = step.explanation;
+        item.append(note);
+      }
+      list.append(item);
+    });
+    container.append(list);
+  }
+
+  if (verification) {
+    const box = document.createElement("div");
+    box.className = "verification-box";
+    const heading = document.createElement("p");
+    heading.className = "verification-title";
+    heading.textContent = "✓ 検算の根拠";
+    const detail = document.createElement("p");
+    detail.className = "verification-text";
+    detail.textContent = verification;
+    box.append(heading, detail);
+    container.append(box);
+  }
+}
+
+function renderProcessDetails(detailsEl, summaryEl, bodyEl, result, resetOpen) {
+  const steps = Array.isArray(result?.steps) ? result.steps : [];
+  const verification = typeof result?.verification === "string" ? result.verification.trim() : "";
+  const hasProcess = steps.length > 0 || Boolean(verification);
+  detailsEl.hidden = !hasProcess;
+  if (!hasProcess) {
+    detailsEl.open = false;
+    bodyEl.replaceChildren();
+    return;
+  }
+  if (resetOpen) detailsEl.open = false;
+  summaryEl.textContent = steps.length
+    ? `計算過程と検算の根拠を見る（${steps.length}ステップ）`
+    : "検算の根拠を見る";
+  renderProcessContent(bodyEl, result);
+}
+
 function renderErrorGuidance(container, guidance, onInsertExample) {
   container.replaceChildren();
   if (!guidance) {
@@ -325,6 +423,27 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
       li.append(condEl);
     }
 
+    const hasSteps = Array.isArray(entry.steps) && entry.steps.length > 0;
+    const hasVerification = typeof entry.verification === "string" && entry.verification.trim().length > 0;
+    if (hasSteps || hasVerification) {
+      const details = document.createElement("details");
+      details.className = "process-details compact";
+      details.open = openHistoryProcessIds.has(entry.id);
+      details.addEventListener("toggle", () => {
+        if (details.open) openHistoryProcessIds.add(entry.id);
+        else openHistoryProcessIds.delete(entry.id);
+      });
+      const summary = document.createElement("summary");
+      summary.textContent = hasSteps
+        ? `計算過程と検算の根拠（${entry.steps.length}ステップ）`
+        : "検算の根拠を見る";
+      const body = document.createElement("div");
+      body.className = "process-body";
+      renderProcessContent(body, entry);
+      details.append(summary, body);
+      li.append(details);
+    }
+
     const actions = document.createElement("div");
     actions.className = "history-actions";
     const copyBtn = document.createElement("button");
@@ -363,7 +482,8 @@ function renderOcr(ocr, mathBusy, blocked) {
   const failed = phase === "error" || phase === "calculation-error";
   const nextText = preview?.text ?? "";
 
-  if (previewId !== preview?.id) {
+  const isNewPreview = previewId !== preview?.id;
+  if (isNewPreview) {
     ocrDraft.value = nextText;
     ocrOriginal.open = false;
     ocrDetails.open = false;
@@ -405,8 +525,16 @@ function renderOcr(ocr, mathBusy, blocked) {
   const result = preview?.result;
   byId("ocr-result").hidden = !result;
   renderMathDisplay(byId("ocr-answer"), result?.answerDisplay, result?.answer ?? "", byId("ocr-answer-raw"));
+  renderApprox(byId("ocr-approx"), result?.answer, result?.approximateAnswer);
   byId("ocr-result-kind").textContent = result ? (resultKinds[result.kind] ?? "検証済み") : "";
   renderList(byId("ocr-conditions"), result?.conditions);
+  renderProcessDetails(
+    byId("ocr-process"),
+    byId("ocr-process-summary"),
+    byId("ocr-process-body"),
+    result,
+    isNewPreview,
+  );
   byId("ocr-submission").hidden = !preview?.submittedText;
   byId("ocr-submitted").textContent = preview?.submittedText ?? "";
 
@@ -441,6 +569,7 @@ function render({ calculation, preferences, activeKey, settingsError,
   const { phase, message, result, guidance } = calculation;
   const busy = phase === "starting" || phase === "working";
   calcBusy = busy || calculationBlocked;
+  const isNewResult = resultId !== result?.id;
   resultId = result?.id;
   solve.disabled = calcBusy;
   copy.disabled = calcBusy || !result;
@@ -457,8 +586,16 @@ function render({ calculation, preferences, activeKey, settingsError,
   });
   byId("result").hidden = !result;
   renderMathDisplay(byId("answer"), result?.answerDisplay, result?.answer ?? "", byId("answer-raw"));
+  renderApprox(byId("answer-approx"), result?.answer, result?.approximateAnswer);
   byId("result-kind").textContent = resultKinds[result?.kind] ?? "検証済み";
   renderList(byId("conditions"), result?.conditions);
+  renderProcessDetails(
+    byId("calc-process"),
+    byId("calc-process-summary"),
+    byId("calc-process-body"),
+    result,
+    isNewResult,
+  );
 
   if (savedKey !== preferences.shortcutKey || saving) shortcutKey.value = preferences.shortcutKey;
   savedKey = preferences.shortcutKey;

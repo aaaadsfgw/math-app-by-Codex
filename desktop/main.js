@@ -39,10 +39,25 @@ let historyStatus = "";
 let historyError = "";
 let quitting = false;
 
+function decorateSteps(steps) {
+  if (!Array.isArray(steps)) return [];
+  return steps.map((step) => ({
+    ...step,
+    contentDisplay: buildMathDisplay(step.content),
+  }));
+}
+
+function decorateResult(result) {
+  if (!result) return null;
+  return {
+    ...result,
+    answerDisplay: buildMathDisplay(result.answer),
+    steps: decorateSteps(result.steps),
+  };
+}
+
 function decorateCalculation(calcState) {
-  const result = calcState.result
-    ? { ...calcState.result, answerDisplay: buildMathDisplay(calcState.result.answer) }
-    : null;
+  const result = decorateResult(calcState.result);
   const guidance = calcState.phase === "error"
     ? buildErrorGuidance(calcState.message, calcState.lastInput)
     : null;
@@ -53,12 +68,7 @@ function decorateOcr(ocrState) {
   const preview = ocrState.preview
     ? {
         ...ocrState.preview,
-        result: ocrState.preview.result
-          ? {
-              ...ocrState.preview.result,
-              answerDisplay: buildMathDisplay(ocrState.preview.result.answer),
-            }
-          : null,
+        result: decorateResult(ocrState.preview.result),
       }
     : null;
   const failed = ocrState.phase === "error" || ocrState.phase === "calculation-error";
@@ -73,6 +83,7 @@ function decorateHistory() {
     ...entry,
     questionDisplay: buildMathDisplay(entry.question),
     answerDisplay: buildMathDisplay(entry.answer),
+    steps: decorateSteps(entry.steps),
   }));
 }
 

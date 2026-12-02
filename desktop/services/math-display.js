@@ -335,6 +335,13 @@ function buildLineDisplay(line) {
     condChildren.push(textNode("）"));
     return row([parsedMain, { type: "cond", children: condChildren }]);
   }
+  const labeled = /^([^:：\n]{1,24}[:：]\s*)(.+)$/u.exec(trimmed);
+  if (labeled) {
+    const rhs = buildLineDisplay(labeled[2]);
+    if (rhs && rhs.type !== "text") {
+      return row([textNode(labeled[1]), rhs]);
+    }
+  }
   return textNode(trimmed);
 }
 

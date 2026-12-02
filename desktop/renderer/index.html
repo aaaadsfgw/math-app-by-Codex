@@ -70,8 +70,13 @@
               <button id="ocr-copy-answer" class="primary" type="button" disabled hidden>解答をコピー</button>
             </div>
             <div id="ocr-answer" class="math-box" role="region" aria-label="画像の計算結果"></div>
+            <p id="ocr-approx" class="approx-answer muted" hidden></p>
             <p id="ocr-answer-raw" class="raw-answer mono muted" hidden></p>
             <ul id="ocr-conditions" class="condition-list" aria-label="解答の条件" hidden></ul>
+            <details id="ocr-process" class="process-details" hidden>
+              <summary id="ocr-process-summary">計算過程と検算の根拠</summary>
+              <div id="ocr-process-body" class="process-body"></div>
+            </details>
           </div>
 
           <ul id="ocr-warnings" class="warning-list" aria-label="認識時の警告" hidden></ul>
@@ -134,8 +139,13 @@
           <div id="result" class="result-block" hidden>
             <p id="result-kind" class="verified-badge">検証済み</p>
             <div id="answer" class="math-box" role="region" aria-label="計算結果"></div>
+            <p id="answer-approx" class="approx-answer muted" hidden></p>
             <p id="answer-raw" class="raw-answer mono muted" hidden></p>
             <ul id="conditions" class="condition-list muted" hidden></ul>
+            <details id="calc-process" class="process-details" hidden>
+              <summary id="calc-process-summary">計算過程と検算の根拠</summary>
+              <div id="calc-process-body" class="process-body"></div>
+            </details>
           </div>
         </div>
       </section>

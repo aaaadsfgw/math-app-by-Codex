@@ -430,12 +430,13 @@ test("desktop OCR worker permission cannot be granted by a manual input payload"
   t.after(() => engine.close());
   const input = { ...parseCombinedProblemText("2+3", { source: "ocr" }), ocrConfirmed: true };
   assert.equal((await engine.run("manual", input)).ok, false);
-  assert.deepEqual(await engine.run("ocr", input), {
-    ok: true,
-    answer: "5",
-    kind: "exact",
-    conditions: [],
-  });
+  const result = await engine.run("ocr", input);
+  assert.equal(result.ok, true);
+  assert.equal(result.answer, "5");
+  assert.equal(result.kind, "exact");
+  assert.deepEqual(result.conditions, []);
+  assert.ok(Array.isArray(result.steps) && result.steps.length > 0);
+  assert.ok(typeof result.verification === "string" && result.verification.length > 0);
 });
 
 test("desktop OCR blocks repeat capture, aborts recognition, and discards a late candidate", async () => {

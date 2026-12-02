@@ -33,7 +33,15 @@ export function createCalculator({
     if (outcome?.ok !== true || typeof outcome.answer !== "string" || !outcome.answer.trim()) {
       throw new Error(outcome?.error || "検証済みの解答を得られませんでした。");
     }
-    return { answer: outcome.answer, kind: outcome.kind, conditions: outcome.conditions };
+    return {
+      answer: outcome.answer,
+      kind: outcome.kind,
+      conditions: outcome.conditions,
+      category: typeof outcome.category === "string" ? outcome.category : "",
+      approximateAnswer: typeof outcome.approximateAnswer === "string" ? outcome.approximateAnswer : "",
+      verification: typeof outcome.verification === "string" ? outcome.verification : "",
+      steps: Array.isArray(outcome.steps) ? outcome.steps : [],
+    };
   }
 
   async function calculate(mode, question) {

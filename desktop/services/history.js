@@ -8,6 +8,23 @@ function clampText(value, maxLength = MAX_INPUT_LENGTH) {
   return value.replace(/\r\n?/gu, "\n").trim().slice(0, maxLength);
 }
 
+function clampSteps(steps) {
+  if (!Array.isArray(steps)) return Object.freeze([]);
+  const list = [];
+  for (const step of steps.slice(0, 30)) {
+    if (!step || typeof step !== "object") continue;
+    const content = clampText(String(step.content ?? ""), 500);
+    const explanation = clampText(String(step.explanation ?? ""), 500);
+    if (!content && !explanation) continue;
+    list.push(Object.freeze({
+      type: clampText(String(step.type ?? "transformation"), 32) || "transformation",
+      content,
+      explanation,
+    }));
+  }
+  return Object.freeze(list);
+}
+
 export function createSessionHistory({
   maxEntries = DEFAULT_MAX_ENTRIES,
   now = () => new Date().toISOString(),
@@ -16,7 +33,17 @@ export function createSessionHistory({
   let nextId = 0;
 
   return {
-    add({ source = "manual", question = "", answer = "", kind = "exact", conditions = [] } = {}) {
+    add({
+      source = "manual",
+      question = "",
+      answer = "",
+      kind = "exact",
+      conditions = [],
+      category = "",
+      approximateAnswer = "",
+      verification = "",
+      steps = [],
+    } = {}) {
       const cleanAnswer = clampText(answer);
       if (!cleanAnswer) return null;
       const entry = Object.freeze({
@@ -28,6 +55,10 @@ export function createSessionHistory({
         conditions: Array.isArray(conditions)
           ? Object.freeze(conditions.map((item) => clampText(String(item), 256)).filter(Boolean))
           : Object.freeze([]),
+        category: clampText(category, 64),
+        approximateAnswer: clampText(approximateAnswer, 256),
+        verification: clampText(verification, 500),
+        steps: clampSteps(steps),
         createdAt: String(now()),
       });
       entries = [entry, ...entries].slice(0, maxEntries);
