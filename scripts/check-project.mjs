@@ -13,7 +13,7 @@ async function allFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
-    if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === 'codex-review') continue;
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) files.push(...await allFiles(path));
     else files.push(path);

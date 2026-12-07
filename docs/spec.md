@@ -1,67 +1,52 @@
-# Product specification
+# プロダクト仕様書（Product Specification）
 
-## Objective
+## 目的
 
-Provide an offline Chrome extension that accepts a textual mathematics
-question, computes a verifiable result when the format is supported, presents
-graduated learning assistance, and records the learner's level of independence.
+中学数学から高校数学（数学IIIの一部まで）のテキスト・数式問題を受け取り、**AI による推測を行わず** にオフラインの決定論的エンジンで計算・独立検算し、検証済みの答えと計算過程を高速かつ安全に提供する。
 
-## Required behavior
+本リポジトリは共通の決定論的計算エンジンを軸に、次の 2 つの実行形態を提供する。
 
-1. Accept typed text and user-selected text from ordinary web pages.
-2. Classify the question without treating classification as proof of support.
-3. Parse only allow-listed mathematical notation.
-4. Compute and independently check the answer where practical.
-5. Generate answer, hint 1, hint 2, working, and explanation deterministically
-   from one verified solution trace.
-6. Refuse unsupported, ambiguous, contradictory, or invalid input clearly.
-7. Save optional local history, self-assessment, analytics, and review state.
-8. Preserve readable legacy learning records during data migration.
-9. Operate with no answer-generation AI, network request, external server, API
-   key, or CDN. Pinned browser-local OCR models may only transcribe input under
-   the confirmation boundary below.
-10. For OCR, accept only a user-selected crop containing exactly one
-    machine-printed formula, optionally with one or two short horizontal
-    Japanese problem-number/instruction lines above it. Show the crop beside
-    separate editable fields and require explicit confirmation before sending
-    the structured input to the existing deterministic solver.
+1. **Windows デスクトップアプリ（主軸・Electron）**
+   - 手入力、グローバルショートカットによるクリップボード即時計算（`Ctrl+Shift+Y`）、および画面ドラッグによるローカル印刷数式 OCR（`Ctrl+Shift+X`）を提供する。
+   - 検証済みの解答を数式整形表示し、計算過程・検算根拠・近似値（該当時）・直近 20 件のメモリ内セッション履歴をダーク 2 ペイン画面で扱う。
+2. **Chrome 拡張機能（Manifest V3・同梱）**
+   - 同一エンジンを用いて、Web ページ上の選択テキストや手動入力・確認付きローカル OCR から、解答・2段階ヒント・途中式・解説を生成し、学習者の理解到達度をローカル（`chrome.storage.local`）へ記録・復習できる。
 
-## Scope
+## 必須要件
 
-Target: textual/formula questions from junior-high mathematics through Japanese
-Mathematics III. Input may be typed, selected as text, or explicitly confirmed
-after bounded local printed-math OCR. OCR output is untrusted acquisition data,
-not a solver result or verification signal.
+1. **入力取得**: 手入力テキスト、クリップボード／選択テキスト、およびユーザーによる範囲選択を伴う印刷体数式のローカル OCR 入力を受け付ける。
+2. **分類と実行の分離**: 問題分類を行うが、分類結果だけを根拠に「解ける」とは見なさない。
+3. **安全な構文解析**: 許可リストに基づく数式パーサーのみを使用し、`eval` / `new Function` 等の動的コード実行を一切使わない。
+4. **独立検算**: 計算結果は元の式への代入、厳密分数・根号比較、逆微分などにより独立に検証し、検証に通過した結果だけを「検証済み」として表示・コピーする。
+5. **再現可能な過程出力**: 解答・ヒント・途中式・解説・検算根拠は、すべて 1 つの検証済みトレースから決定論的に生成する。
+6. **安全な拒否（Fail-Closed）**: 未対応、曖昧（`x2`, `a2`, `1/2x` 等）、矛盾、構文不正、制限超過の入力に対しては答えを捏造せず、明確なエラーを返してクリップボードを変更しない。
+7. **オフライン・非AI 境界**: 解答生成 AI、外部サーバー、API キー、CDN、実行時の外部通信に依存しない。ローカル OCR モデルは印刷体テキストの文字起こしのみを担い、計算・検証は行わない。
+8. **OCR 入力境界**: 対象はユーザーがドラッグ選択した印刷体数式 1 問（上部に短い日本語指示・問題番号を伴う形式を含む）に限定する。
+   - Chrome 拡張版では、編集可能な確認画面でユーザーが明示的に確定した後にのみ計算エンジンへ渡す。
+   - Windows 版では、検証と未解決の曖昧さチェックを通過した場合に決定論的計算へ進み、元画像と編集可能な認識テキストを保持して修正・再計算できる。
+9. **データ保持と互換性**:
+   - Windows 版は数式や解答履歴をディスクに保存せず、セッション内のメモリに直近 20 件のみ保持する（アプリ終了時に消去）。
+   - Chrome 拡張版は `chrome.storage.local` に学習履歴・設定を保存し、旧形式レコードや破損データを取り込んでも安全に維持する。
 
-Excluded:
+## 対象範囲と意図的な非対応範囲
 
-- general image recognition other than the bounded printed-math acquisition
-  path described above;
-- handwriting, photographs, full-page OCR, arbitrary surrounding prose, tables,
-  graphs, diagrams, or spatially inferred notation outside the strict stacked
-  layout;
-- questions whose essential information is only in a diagram;
-- construction and diagram editing;
-- free-form proof generation;
-- deliberate guessing for unsupported input.
+### 対象範囲
+- 中学数学〜高校数学IIIの一部のテキスト・数式問題（詳細は [supported-problems.md](supported-problems.md) を参照）。
+- 1 文字の方程式・不等式および 2 元連立一次方程式では、共通パーサーの変数セット `a, b, c, k, m, n, t, x, y, z` をサポートする。
 
-Coordinate formulas and vector algebra expressed completely as text may be added
-later as algebraic domains. That does not restore diagram geometry.
+### 意図的な非対応範囲
+- 上記の限定的な印刷体数式切り出し以外の一般画像認識。
+- 手書き文字、写真、ページ全体 OCR、長い文章題、表、グラフ、図形、空間的配置からの推測。
+- 図やグラフを見ないと条件が確定しない問題、作図・図形編集。
+- 自由記述の証明問題。
+- 未対応・曖昧な入力に対する推測解答。
 
-The OCR implementation is packaged and offline. Formula recognition prefers
-WebGPU and falls back to WASM; safely isolated upper Japanese lines use a
-separate packaged Tesseract.js WASM recognizer. Segmentation failure, provider
-failure, timeout, cancellation, invalid output, or an ambiguous transcription
-must stop before solving. The user may edit every field or discard the crop;
-recognition alone cannot create history or a verified result.
+## 結果状態（Result states）
 
-## Result states
+計算エンジンおよびワークフローは、すべての結果を次の 5 状態で明示的に区別する。
 
-- `exact`: exact symbolic or rational result;
-- `approximate`: numeric approximation with stated precision;
-- `conditional`: result valid under explicit assumptions or parameter cases;
-- `unsupported`: recognized but not implemented or outside scope;
-- `invalid`: malformed, ambiguous, or contradictory input.
-
-The present legacy result contract will migrate to these states during the
-shared-math-core milestone.
+- `exact`: 厳密な記号・有理数・根号解として検証済み（必要に応じて近似値を別ラベルで併記）。
+- `approximate`: 精度を明示した数値近似（厳密解とは常に区別する）。
+- `conditional`: 除外値や定義域などの付帯条件付きで検証済み。
+- `unsupported`: 形式は認識できるが現在の対応範囲外。
+- `invalid`: 構文不正、曖昧表記、指示と式の矛盾、または検証失敗。

@@ -2,6 +2,22 @@
 
 Last updated: 2026-12-07
 
+## 2026-12-07: Repository cleanup and Windows-first documentation refresh
+
+- Removed obsolete and temporary clutter: `.tmp-chromium-sidepanel/`,
+  `codex-review/` (81 stale snapshot files), and `prompts/initial-build.md`
+  (conflicting early brief), and cleaned up `.gitignore` and
+  `scripts/check-project.mjs` accordingly.
+- Rewrote `README.md` and `docs/spec.md` in Japanese with the Windows desktop
+  app and shared deterministic non-AI engine as the centerpiece, while keeping
+  bundled Chrome extension setup, safety boundaries, and verification commands
+  accurate.
+- Aligned `docs/windows-desktop.md` button labels, settings drawer references,
+  and verification examples (including non-`x, y` variables) with the current
+  UI.
+- Verified with `npm.cmd run check` (461 files) and `npm.cmd test` (1,008
+  passing tests, 0 failures).
+
 ## 2026-12-07: General variable support for equations, systems, and inequalities
 
 - Added `js/solver/variable-adapter.js` using the shared parser variable set
