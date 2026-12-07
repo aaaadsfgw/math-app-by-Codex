@@ -2,6 +2,19 @@
 
 Last updated: 2026-12-07
 
+## 2026-12-07: Windows desktop UI interaction bug fixes
+
+- Clicking any history item now restores its verified answer, math display,
+  conditions, steps, verification evidence, and input into the main left pane,
+  and routes the main copy button to that viewed history entry safely.
+- Dismissed completed OCR panels automatically when submitting a new manual
+  calculation or viewing history, and prevented simultaneous double rendering
+  of the OCR panel and manual stage.
+- Added transient `✓ コピー済み` visual feedback across main, OCR, and history
+  copy buttons (preserving state across re-renders).
+- Verified live DOM interactions in Electron; 1,003 automated tests and the
+  static project check (460 files) passed.
+
 ## 2026-12-07: Windows desktop void-black 2-pane UI redesign (D-1)
 
 - Redesigned the Windows desktop main window (`desktop/main.js`,

@@ -47,6 +47,14 @@ let previewImage = "";
 let canActOnPreview = false;
 let calcBusy = false;
 let selectedHistoryId = null;
+let viewedHistoryId = null;
+let lastState = null;
+let dismissedOcr = false;
+let lastOcrSignature = "";
+let lastDisplayedKey = "";
+let copiedHistoryId = null;
+let copiedHistoryTimer = null;
+const copyTimers = new WeakMap();
 
 const resultKinds = {
   exact: "検証済み",
@@ -104,6 +112,26 @@ function closeSettings() {
 function showError(element, message) {
   element.textContent = message;
   element.hidden = !message;
+}
+
+function flashButtonCopied(button, defaultText) {
+  if (!button) return;
+  clearTimeout(copyTimers.get(button));
+  button.textContent = "✓ コピー済み";
+  button.classList.add("is-copied");
+  copyTimers.set(button, setTimeout(() => {
+    button.textContent = defaultText;
+    button.classList.remove("is-copied");
+  }, 1600));
+}
+
+function flashHistoryCopied(id) {
+  clearTimeout(copiedHistoryTimer);
+  copiedHistoryId = id;
+  copiedHistoryTimer = setTimeout(() => {
+    copiedHistoryId = null;
+    if (lastState) render(lastState);
+  }, 1600);
 }
 
 function renderList(element, entries) {
@@ -379,6 +407,9 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
   if (!items.some((entry) => entry.id === selectedHistoryId)) {
     selectedHistoryId = items[0]?.id ?? null;
   }
+  if (viewedHistoryId !== null && !items.some((entry) => entry.id === viewedHistoryId)) {
+    viewedHistoryId = null;
+  }
   historyClear.disabled = actionsDisabled || items.length === 0;
   historyStatus.textContent = statusText || "";
   historyStatus.hidden = !statusText;
@@ -388,6 +419,7 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
 
   historyList.replaceChildren(...items.map((entry, index) => {
     const active = entry.id === selectedHistoryId;
+    const isCopied = entry.id === copiedHistoryId;
     const li = document.createElement("li");
     li.className = `history-item${active ? " is-active" : ""}`;
 
@@ -423,13 +455,18 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
     actions.className = "history-actions";
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
-    copyBtn.className = "history-action-btn";
-    copyBtn.textContent = "コピー";
+    copyBtn.className = `history-action-btn${isCopied ? " is-copied" : ""}`;
+    copyBtn.textContent = isCopied ? "✓ コピー済み" : "コピー";
     copyBtn.disabled = actionsDisabled;
     copyBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       selectedHistoryId = entry.id;
-      void invoke(() => api.copyHistory(entry.id), historyError);
+      void invoke(() => api.copyHistory(entry.id), historyError, (state) => {
+        if (!state.historyError) {
+          flashHistoryCopied(entry.id);
+          render(state);
+        }
+      });
     });
 
     const loadBtn = document.createElement("button");
@@ -440,10 +477,12 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
     loadBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       selectedHistoryId = entry.id;
+      viewedHistoryId = entry.id;
+      dismissedOcr = true;
       question.value = entry.question;
       updateQuestionControls();
       question.focus();
-      renderHistory(items, statusText, errorText, actionsDisabled);
+      if (lastState) render(lastState);
     });
 
     actions.append(copyBtn, loadBtn);
@@ -451,11 +490,13 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
 
     li.addEventListener("click", () => {
       selectedHistoryId = entry.id;
+      viewedHistoryId = entry.id;
+      dismissedOcr = true;
       if (entry.question) {
         question.value = entry.question;
         updateQuestionControls();
       }
-      renderHistory(items, statusText, errorText, actionsDisabled);
+      if (lastState) render(lastState);
     });
     return li;
   }));
@@ -474,6 +515,15 @@ function renderOcr(ocr, mathBusy, blocked) {
   const failed = phase === "error" || phase === "calculation-error";
   const nextText = preview?.text ?? "";
   const isNewPreview = previewId !== preview?.id;
+  const ocrSignature = `${phase}:${preview?.id ?? ""}:${message ?? ""}`;
+
+  if (ocrSignature !== lastOcrSignature) {
+    lastOcrSignature = ocrSignature;
+    if (processing || preview || failed) {
+      dismissedOcr = false;
+      viewedHistoryId = null;
+    }
+  }
 
   if (isNewPreview) {
     ocrDraft.value = nextText;
@@ -485,7 +535,8 @@ function renderOcr(ocr, mathBusy, blocked) {
   previewId = preview?.id;
   previewText = nextText;
 
-  const showPanel = processing || !!preview || failed || (phase !== "idle" && Boolean(message));
+  const hasOcrContent = processing || !!preview || failed || (phase !== "idle" && Boolean(message));
+  const showPanel = hasOcrContent && (processing || !dismissedOcr);
   ocrPanel.hidden = !showPanel;
 
   const imageUrl = preview?.imageUrl?.startsWith("data:image/png;base64,") ? preview.imageUrl : "";
@@ -551,51 +602,72 @@ function renderOcr(ocr, mathBusy, blocked) {
   return showPanel;
 }
 
-function render({ calculation, preferences, activeKey, settingsError,
-  ocr, ocrAvailable, ocrShortcutActive, ocrShortcutError, calculationBlocked, pix2textAvailable,
-  history, historyStatus: nextHistoryStatus, historyError: nextHistoryError }) {
+function render(state) {
+  lastState = state;
+  const { calculation, preferences, activeKey, settingsError,
+    ocr, ocrAvailable, ocrShortcutActive, ocrShortcutError, calculationBlocked, pix2textAvailable,
+    history, historyStatus: nextHistoryStatus, historyError: nextHistoryError } = state;
   const { phase, message, result, guidance } = calculation;
   const busy = phase === "starting" || phase === "working";
   calcBusy = busy || calculationBlocked;
   const isNewResult = resultId !== result?.id;
+  if (isNewResult || phase === "working" || phase === "error") {
+    viewedHistoryId = null;
+  }
   resultId = result?.id;
 
+  const ocrVisible = renderOcr(ocr, busy, calculationBlocked);
+  const items = Array.isArray(history) ? history : [];
+  const viewedHistory = viewedHistoryId !== null
+    ? items.find((entry) => entry.id === viewedHistoryId) ?? null
+    : null;
+  const displayedResult = viewedHistory ?? result;
+  const displayedKey = viewedHistory ? `h:${viewedHistory.id}` : `r:${result?.id ?? ""}`;
+  const isNewDisplayed = displayedKey !== lastDisplayedKey;
+  lastDisplayedKey = displayedKey;
+  const showingError = !viewedHistory && phase === "error";
+
   solve.disabled = calcBusy;
-  copy.disabled = calcBusy || !result;
+  copy.disabled = calcBusy || !displayedResult;
   ocrStart.disabled = !ocrAvailable || calcBusy;
   updateQuestionControls();
   updateStatusPill(calculation, ocr);
-
-  const ocrVisible = renderOcr(ocr, busy, calculationBlocked);
   const statusEl = byId("status");
-  const showStatus = phase === "starting" || phase === "working"
-    || (phase === "success" && message.includes("クリップボード"));
+  const showStatus = !viewedHistory && (
+    phase === "starting" || phase === "working"
+    || (phase === "success" && message.includes("クリップボード"))
+  );
   statusEl.textContent = showStatus ? message : "";
   statusEl.hidden = !showStatus;
 
-  showError(byId("error"), phase === "error" ? message : "");
-  renderErrorGuidance(byId("error-guidance"), phase === "error" ? guidance : null, (value) => {
+  showError(byId("error"), showingError ? message : "");
+  renderErrorGuidance(byId("error-guidance"), showingError ? guidance : null, (value) => {
     question.value = value;
     updateQuestionControls();
     question.focus();
   });
 
-  byId("result").hidden = !result;
-  renderMathDisplay(byId("answer"), result?.answerDisplay, result?.answer ?? "", byId("answer-raw"));
-  renderApprox(byId("answer-approx"), result?.answer, result?.approximateAnswer);
-  byId("result-kind").textContent = formatVerifiedHeader(result);
-  renderList(byId("conditions"), result?.conditions);
+  byId("result").hidden = !displayedResult;
+  renderMathDisplay(
+    byId("answer"),
+    displayedResult?.answerDisplay,
+    displayedResult?.answer ?? "",
+    byId("answer-raw"),
+  );
+  renderApprox(byId("answer-approx"), displayedResult?.answer, displayedResult?.approximateAnswer);
+  byId("result-kind").textContent = formatVerifiedHeader(displayedResult);
+  renderList(byId("conditions"), displayedResult?.conditions);
   renderProcessDetails(
     byId("calc-process"),
     byId("calc-process-summary"),
     byId("calc-process-body"),
-    result,
-    isNewResult,
+    displayedResult,
+    isNewDisplayed,
   );
 
-  const hasCalcContent = Boolean(result) || phase === "error" || showStatus;
+  const hasCalcContent = Boolean(displayedResult) || showingError || showStatus;
   emptyStage.hidden = hasCalcContent || ocrVisible;
-  calcStageSection.hidden = ocrVisible && !hasCalcContent;
+  calcStageSection.hidden = ocrVisible;
 
   if (savedKey !== preferences.shortcutKey || saving) shortcutKey.value = preferences.shortcutKey;
   savedKey = preferences.shortcutKey;
@@ -620,15 +692,17 @@ function render({ calculation, preferences, activeKey, settingsError,
   showError(byId("ocr-shortcut-error"), ocrShortcutError);
   settingsAlertDot.hidden = !settingsError && !ocrShortcutError && Boolean(activeKey);
 
-  if (isNewResult && Array.isArray(history) && history.length) {
-    selectedHistoryId = history[0].id;
+  if (isNewResult && items.length && viewedHistoryId === null) {
+    selectedHistoryId = items[0].id;
   }
-  renderHistory(history, nextHistoryStatus, nextHistoryError, calcBusy);
+  renderHistory(items, nextHistoryStatus, nextHistoryError, calcBusy);
 }
 
-async function invoke(action, errorElement) {
+async function invoke(action, errorElement, onSuccess = null) {
   try {
-    render(await action());
+    const nextState = await action();
+    render(nextState);
+    if (onSuccess) onSuccess(nextState);
   } catch {
     showError(errorElement, "操作を送信できませんでした。");
   }
@@ -661,20 +735,31 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+function submitManualSolve() {
+  if (solve.disabled) return;
+  viewedHistoryId = null;
+  dismissedOcr = true;
+  void invoke(() => api.solve(question.value), byId("error"));
+}
+
 for (const button of document.querySelectorAll(".sample-pill")) {
   button.addEventListener("click", () => {
     question.value = button.dataset.sample || "";
     updateQuestionControls();
-    if (!solve.disabled) void invoke(() => api.solve(question.value), byId("error"));
+    submitManualSolve();
   });
 }
 
-ocrStart.addEventListener("click", () => void invoke(api.startOcr, ocrError));
+ocrStart.addEventListener("click", () => {
+  dismissedOcr = false;
+  viewedHistoryId = null;
+  void invoke(api.startOcr, ocrError);
+});
 question.addEventListener("input", updateQuestionControls);
 question.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !solve.disabled) {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
-    void invoke(() => api.solve(question.value), byId("error"));
+    submitManualSolve();
   }
 });
 clearQuestion.addEventListener("click", () => {
@@ -684,17 +769,41 @@ clearQuestion.addEventListener("click", () => {
 });
 byId("solve-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  void invoke(() => api.solve(question.value), byId("error"));
+  submitManualSolve();
 });
-copy.addEventListener("click", () => void invoke(() => api.copy(resultId), byId("error")));
-historyClear.addEventListener("click", () => void invoke(api.clearHistory, historyError));
+copy.addEventListener("click", () => {
+  if (viewedHistoryId !== null) {
+    const id = viewedHistoryId;
+    void invoke(() => api.copyHistory(id), byId("error"), (state) => {
+      if (!state.historyError) flashButtonCopied(copy, "コピー");
+    });
+    return;
+  }
+  void invoke(() => api.copy(resultId), byId("error"), (state) => {
+    if (state.calculation?.phase !== "error") flashButtonCopied(copy, "コピー");
+  });
+});
+historyClear.addEventListener("click", () => {
+  viewedHistoryId = null;
+  void invoke(api.clearHistory, historyError);
+});
 ocrDraft.addEventListener("input", updateOcrDraftButtons);
 ocrForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!ocrRecalculate.disabled) void invoke(() => api.recalculateOcr(previewId, ocrDraft.value), ocrError);
 });
-ocrCopyAnswer.addEventListener("click", () => void invoke(() => api.copyOcrAnswer(previewId), ocrError));
-ocrCopy.addEventListener("click", () => void invoke(() => api.copyOcr(previewId, ocrDraft.value), ocrError));
+ocrCopyAnswer.addEventListener("click", () => {
+  void invoke(() => api.copyOcrAnswer(previewId), ocrError, (state) => {
+    if (state.ocr?.phase === "copied") flashButtonCopied(ocrCopyAnswer, "コピー");
+  });
+});
+ocrCopy.addEventListener("click", () => {
+  void invoke(() => api.copyOcr(previewId, ocrDraft.value), ocrError, (state) => {
+    if (state.ocr?.message?.includes("問題文をクリップボードにコピー")) {
+      flashButtonCopied(ocrCopy, "問題文をコピー");
+    }
+  });
+});
 ocrRetry.addEventListener("click", () => void invoke(() => api.retryOcr(previewId), ocrError));
 ocrCancel.addEventListener("click", () => void invoke(api.cancelOcr, ocrError));
 byId("shortcut-form").addEventListener("submit", (event) => {

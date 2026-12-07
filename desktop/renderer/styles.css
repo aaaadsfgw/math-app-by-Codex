@@ -260,6 +260,12 @@ html, body {
   color: var(--text-pure);
   background: rgba(255, 255, 255, 0.06);
 }
+.ghost-copy.is-copied,
+.ghost-link.is-copied,
+.history-action-btn.is-copied {
+  color: var(--sage);
+  background: rgba(125, 211, 168, 0.14);
+}
 
 /* Status & Alerts */
 .void-status {
