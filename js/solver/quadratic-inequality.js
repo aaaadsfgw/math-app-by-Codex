@@ -9,6 +9,7 @@ import { MathParseError, parseMathExpression } from "../math-core/expression-par
 import { createRealSet, formatRealSet } from "../math-core/real-set.js";
 import { parseInequalityInput } from "./inequality-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const QUADRATIC_INEQUALITY_SOLVER_ID = "quadratic-inequality";
 
@@ -68,7 +69,7 @@ function standardForm(coefficients, operator) {
   return `(${a})x^2+(${b})x+(${c})${operator}0`;
 }
 
-export function solveQuadraticInequality(question) {
+function solveQuadraticInequalityForX(question) {
   const source = parseInequalityInput(question);
   if (!source.recognized) return unsupportedResult("二次不等式を検出できません。");
   if (!source.ok) return failedResult(QUADRATIC_INEQUALITY_SOLVER_ID, source.error);
@@ -150,6 +151,15 @@ export function solveQuadraticInequality(question) {
       { type: "result", content: answer },
     ],
     verification: `整数化した係数の判別式D=${discriminant}と最高次係数a=${a}から、各区間の符号と端点を含むかを確認しました。`,
+    solverId: QUADRATIC_INEQUALITY_SOLVER_ID,
+  });
+}
+
+export function solveQuadraticInequality(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: parseInequalityInput,
+    buildMappedQuestion: (parsed, left, right) => `${left}${parsed.operator}${right}`,
+    solve: solveQuadraticInequalityForX,
     solverId: QUADRATIC_INEQUALITY_SOLVER_ID,
   });
 }

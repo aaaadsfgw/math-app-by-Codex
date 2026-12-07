@@ -12,6 +12,7 @@ import {
   parseEquationInput,
 } from "./equation-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const LINEAR_SOLVER_ID = "linear-equation";
 
@@ -47,7 +48,7 @@ function parseExactLinear(source) {
   ]);
 }
 
-export function solveLinearEquation(question) {
+function solveLinearEquationForX(question) {
   const source = parseEquationInput(question);
   if (!source.recognized) return unsupportedResult("一次方程式を検出できません。");
   if (!source.ok) return failedResult(LINEAR_SOLVER_ID, source.error);
@@ -143,6 +144,15 @@ export function solveLinearEquation(question) {
       { type: "result", content: answer },
     ],
     verification: `${answer}を元の厳密分数係数へ代入し、左辺と右辺の差が0になることを確認しました。`,
+    solverId: LINEAR_SOLVER_ID,
+  });
+}
+
+export function solveLinearEquation(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: parseEquationInput,
+    buildMappedQuestion: (_parsed, left, right) => `${left}=${right}`,
+    solve: solveLinearEquationForX,
     solverId: LINEAR_SOLVER_ID,
   });
 }

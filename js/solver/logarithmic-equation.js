@@ -24,6 +24,7 @@ import {
   parseEquationInput,
 } from "./equation-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const LOGARITHMIC_EQUATION_SOLVER_ID = "logarithmic-equation";
 
@@ -659,7 +660,7 @@ function baseSteps(source, shared, equationPolynomial) {
   ];
 }
 
-export function solveLogarithmicEquation(question) {
+function solveLogarithmicEquationForX(question) {
   const protectedQuestion = preserveExplicitLogarithmBases(question);
   const source = parseEquationInput(protectedQuestion);
   const recognitionText = protectedQuestion.normalize("NFKC");
@@ -807,6 +808,15 @@ export function solveLogarithmicEquation(question) {
     verification: accepted.length
       ? "各候補を変換後の厳密多項式と元の全対数引数へ代入し、等式と正値条件を確認しました。"
       : "変換後の全候補を元の全対数引数へ厳密代入し、定義域外であることを確認しました。",
+    solverId: LOGARITHMIC_EQUATION_SOLVER_ID,
+  });
+}
+
+export function solveLogarithmicEquation(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: (value) => parseEquationInput(preserveExplicitLogarithmBases(value)),
+    buildMappedQuestion: (_parsed, left, right) => `${left}=${right}`,
+    solve: solveLogarithmicEquationForX,
     solverId: LOGARITHMIC_EQUATION_SOLVER_ID,
   });
 }

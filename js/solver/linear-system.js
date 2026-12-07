@@ -7,11 +7,12 @@ import {
 } from "../math-core/linear-expression.js";
 import { normalizeMathNotation } from "../math-core/notation.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { replaceVariableTokens, scanExpressionVariables } from "./variable-adapter.js";
 
 export const LINEAR_SYSTEM_SOLVER_ID = "linear-system";
 
 const SYSTEM_CUE = /連立方程式|連立して|同時に満た/u;
-const EQUATION_PATTERN = /[0-9xyXY.+\-*/^() \t]+=[0-9xyXY.+\-*/^() \t]+/gu;
+const EQUATION_PATTERN = /[0-9abckmntxyzABCKMNTXYZ.+\-*/^() \t]+=[0-9abckmntxyzABCKMNTXYZ.+\-*/^() \t]+/gu;
 
 function extractEquations(question) {
   const raw = String(question ?? "");
@@ -80,6 +81,40 @@ function solvePair(first, second) {
   return { kind: "unique", x, y, determinant: coefficientDeterminant };
 }
 
+function detectSystemVariables(equationStrings) {
+  const variables = [];
+  const seen = new Set();
+  for (const eq of equationStrings) {
+    const scan = scanExpressionVariables(eq);
+    if (scan.hasUnknownIdentifier) {
+      return { ok: false, unsupported: false, error: "連立方程式に未対応の文字が含まれています。" };
+    }
+    if (scan.hasAmbiguousDigitSuffix) {
+      return {
+        ok: false,
+        unsupported: false,
+        error: "変数の直後の数字は曖昧です。係数なら2x、累乗ならx^2と入力してください。",
+      };
+    }
+    for (const variable of scan.variables) {
+      if (!seen.has(variable)) {
+        seen.add(variable);
+        variables.push(variable);
+      }
+    }
+  }
+  if (variables.length > 2) {
+    return { ok: false, unsupported: true, error: "2元連立一次方程式は2種類の変数までに対応しています。" };
+  }
+  if (variables.every((v) => v === "x" || v === "y")) {
+    return { ok: true, pair: ["x", "y"], mapping: null };
+  }
+  const first = variables[0];
+  const second = variables[1] ?? (first === "y" ? "x" : "y");
+  const mapping = { [first]: "x", [second]: "y" };
+  return { ok: true, pair: [first, second], mapping };
+}
+
 export function solveLinearSystem(question) {
   const extracted = extractEquations(question);
   if (!extracted.recognized) {
@@ -92,9 +127,20 @@ export function solveLinearSystem(question) {
     );
   }
 
+  const varInfo = detectSystemVariables(extracted.equations);
+  if (!varInfo.ok) {
+    return varInfo.unsupported
+      ? unsupportedResult(varInfo.error)
+      : failedResult(LINEAR_SYSTEM_SOLVER_ID, varInfo.error);
+  }
+  const [firstVar, secondVar] = varInfo.pair;
+  const mappedEquations = varInfo.mapping
+    ? extracted.equations.map((eq) => replaceVariableTokens(eq, varInfo.mapping))
+    : extracted.equations;
+
   let equations;
   try {
-    equations = extracted.equations.map(parseEquation);
+    equations = mappedEquations.map(parseEquation);
   } catch (error) {
     if (error instanceof LinearExpressionError) {
       return error.unsupported
@@ -125,7 +171,7 @@ export function solveLinearSystem(question) {
   }
   if (solution.kind === "all") {
     return solvedResult({
-      answer: "すべての実数の組 (x,y)",
+      answer: `すべての実数の組 (${firstVar},${secondVar})`,
       steps: [
         ...extracted.equations.map((equation) => ({ type: "input", content: equation })),
         { type: "conclusion", content: "2本とも恒等式です" },
@@ -156,7 +202,7 @@ export function solveLinearSystem(question) {
     return failedResult(LINEAR_SYSTEM_SOLVER_ID, "厳密な代入検証に失敗しました。");
   }
 
-  const answer = `x=${solution.x}, y=${solution.y}`;
+  const answer = `${firstVar}=${solution.x}, ${secondVar}=${solution.y}`;
   return solvedResult({
     answer,
     exactAnswer: answer,

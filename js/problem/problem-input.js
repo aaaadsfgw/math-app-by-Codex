@@ -580,6 +580,14 @@ function exactlyOneEquation(value) {
   return matches.length === 1 && !/[<>＜＞≤≥≦≧≠]/u.test(source);
 }
 
+function isTwoEquationSystem(value) {
+  const source = String(value ?? "");
+  if (/[<>＜＞≤≥≦≧≠]/u.test(source)) return false;
+  const matches = source.match(EQUATION_CHARACTER) ?? [];
+  if (matches.length !== 2) return false;
+  return /[,、;；\n]|\\\\/u.test(source);
+}
+
 /** Converts a validated ProblemInput to the closed syntax of one existing solver. */
 export function compileProblemInput(value) {
   const problemInput = normalizeProblemInput(value);
@@ -610,6 +618,16 @@ export function compileProblemInput(value) {
   }
 
   if (intent === "solve_equation") {
+    if (/連立/u.test(problemInput.instructionText)) {
+      if (!isTwoEquationSystem(formula)) {
+        return compilationFailure(
+          problemInput,
+          "invalid",
+          "連立方程式を解くには、区切られた2本の等式が必要です。",
+        );
+      }
+      return compilationSuccess(problemInput, formula);
+    }
     if (!exactlyOneEquation(formula) || /^\s*(?:y|f\s*\(\s*x\s*\))\s*[=＝]/iu.test(formula)) {
       return compilationFailure(
         problemInput,

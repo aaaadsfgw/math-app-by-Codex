@@ -7,6 +7,7 @@ import {
 } from "../math-core/linear-expression.js";
 import { parseInequalityInput } from "./inequality-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const LINEAR_INEQUALITY_SOLVER_ID = "linear-inequality";
 
@@ -57,7 +58,7 @@ function linearSolutionSet(boundary, operator) {
   });
 }
 
-export function solveLinearInequality(question) {
+function solveLinearInequalityForX(question) {
   const source = parseInequalityInput(question);
   if (!source.recognized) {
     return unsupportedResult("一次不等式を検出できません。");
@@ -150,6 +151,15 @@ export function solveLinearInequality(question) {
     solutionSet,
     steps,
     verification: `境界値${boundary}を厳密分数で求め、xの係数の符号に応じた不等号の向きを確認しました。`,
+    solverId: LINEAR_INEQUALITY_SOLVER_ID,
+  });
+}
+
+export function solveLinearInequality(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: parseInequalityInput,
+    buildMappedQuestion: (parsed, left, right) => `${left}${parsed.operator}${right}`,
+    solve: solveLinearInequalityForX,
     solverId: LINEAR_INEQUALITY_SOLVER_ID,
   });
 }

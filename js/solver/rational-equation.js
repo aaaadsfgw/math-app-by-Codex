@@ -20,6 +20,7 @@ import {
   parseEquationInput,
 } from "./equation-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const RATIONAL_EQUATION_SOLVER_ID = "rational-equation";
 
@@ -129,7 +130,7 @@ function withConditions(answer, conditions) {
   return conditions.length ? `${answer}（ただし ${conditions.join("、")}）` : answer;
 }
 
-export function solveRationalEquation(question) {
+function solveRationalEquationForX(question) {
   const source = parseEquationInput(question);
   if (!source.recognized) return unsupportedResult("有理方程式を検出できません。");
   if (!source.ok) return failedResult(RATIONAL_EQUATION_SOLVER_ID, source.error);
@@ -259,6 +260,15 @@ export function solveRationalEquation(question) {
       { type: "result", content: answer },
     ],
     verification: "通分後の等式が厳密に0になり、元式由来の全分母因子が厳密に0でない候補だけを採用しました。",
+    solverId: RATIONAL_EQUATION_SOLVER_ID,
+  });
+}
+
+export function solveRationalEquation(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: parseEquationInput,
+    buildMappedQuestion: (_parsed, left, right) => `${left}=${right}`,
+    solve: solveRationalEquationForX,
     solverId: RATIONAL_EQUATION_SOLVER_ID,
   });
 }

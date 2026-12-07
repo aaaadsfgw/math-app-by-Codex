@@ -25,6 +25,7 @@ import {
   parseInequalityInput,
 } from "./inequality-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const RATIONAL_INEQUALITY_SOLVER_ID = "rational-inequality";
 
@@ -212,7 +213,7 @@ function failureFor(error, recognized) {
     : unsupportedResult(error.message || "有理不等式を検出できません。");
 }
 
-export function solveRationalInequality(question) {
+function solveRationalInequalityForX(question) {
   const rawQuestion = String(question ?? "");
   const source = parseInequalityInput(question);
   const syntaxSuggestsRational = hasRationalSyntax(rawQuestion)
@@ -338,6 +339,15 @@ export function solveRationalInequality(question) {
       { type: "result", content: answer },
     ],
     verification: "全臨界点を厳密に整列し、各区間の有理標本点で元の差の符号を検算しました。分母由来の点は常に除外しています。",
+    solverId: RATIONAL_INEQUALITY_SOLVER_ID,
+  });
+}
+
+export function solveRationalInequality(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: parseInequalityInput,
+    buildMappedQuestion: (parsed, left, right) => `${left}${parsed.operator}${right}`,
+    solve: solveRationalInequalityForX,
     solverId: RATIONAL_INEQUALITY_SOLVER_ID,
   });
 }

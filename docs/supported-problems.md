@@ -7,12 +7,12 @@ Classification alone never means a problem can be solved.
 
 | Domain | Accepted examples | Verification |
 | --- | --- | --- |
-| Linear equation | `2x+3=11`, `3(x+2)=15` | substitute into the original equation |
-| Rational equation | `1/(x-1)=2`, `(x²-1)/(x-1)=0` | exact clearing plus substitution into every original denominator |
-| Two-variable linear system | `x+y=3, x-y=1` | exact substitution into both equations |
-| One-variable linear inequality | `-3x+6>=0`, `0.5x>1` | exact boundary and coefficient-sign check |
-| One-variable quadratic inequality | `x^2-5x+6<=0`, `x^2-2<0` | exact discriminant and sign chart |
-| One-variable rational inequality | `1/(x-1)>0`, `(x^2-2)/(x^2-3)>=0` | exact critical-point ordering, interval substitution, and original-pole exclusion |
+| Linear equation | `2x+3=11`, `3(x+2)=15`, `2a+3=11` | substitute into the original equation |
+| Rational equation | `1/(x-1)=2`, `(x²-1)/(x-1)=0`, `1/(t-1)=2` | exact clearing plus substitution into every original denominator |
+| Two-variable linear system | `x+y=3, x-y=1`, `a+b=3, a-b=1` | exact substitution into both equations |
+| One-variable linear inequality | `-3x+6>=0`, `0.5x>1`, `-3a+6>=0` | exact boundary and coefficient-sign check |
+| One-variable quadratic inequality | `x^2-5x+6<=0`, `x^2-2<0`, `t^2-5t+6<=0` | exact discriminant and sign chart |
+| One-variable rational inequality | `1/(x-1)>0`, `(x^2-2)/(x^2-3)>=0`, `1/(a-1)>0` | exact critical-point ordering, interval substitution, and original-pole exclusion |
 | Derivative | `f(x)=x^3-2x を微分せよ`, `sin(x^2)を微分せよ` | project-owned rules plus symbolic equivalence |
 | Polynomial tangent line | `tangent_x_[1](x^2)`, `tangent_point_(1,1)(x^2)` | exact coefficient differentiation, declared-point membership, and point/slope re-verification |
 | Polynomial normal line | `normal_x_[1](x^2)`, `normal_point_(1,1)(x^2)` | exact coefficient differentiation, declared-point membership, division-free line construction, and point/orthogonality re-verification |
@@ -22,9 +22,9 @@ Classification alone never means a problem can be solved.
 | Rational-function limit | `lim_(x->1) (x²-1)/(x-1)`, `lim_(x->+∞) (2x²+1)/(x²-3)` | exact zero multiplicities at finite points or degree/leading-coefficient comparison at signed infinity, with the original-domain ledger retained |
 | Polynomial area between curves | `area_[0,2](x^2;2x)`, `area_intersections(x^2;2x)` | exact intersections, sign partition, and piecewise `∫|f-g|dx` |
 | Polynomial x-axis volume of revolution | `volume_x_axis_[0,1](x)`, `volume_x_axis_[0,1](x+2;x+1)` | exact interval-wide radius/order certificate and `pi*∫(R²-r²)dx` |
-| Quadratic equation | `x^2-5x+6=0`, `0.5x²-1=0` | exact BigInt discriminant and algebraic substitution of every root |
-| Exponential equation | `2^x=8`, `4^x=8`, `(1/2)^x=8` | exact prime-exponent comparison for every rational base factor |
-| Logarithmic equation | `log_2(x)=3`, `log_2(x-1)+log_2(x+1)=3`, `ln(x)=0` | exact same-base product transformation plus every original argument's strict-positive check |
+| Quadratic equation | `x^2-5x+6=0`, `0.5x²-1=0`, `3a^2+2a-2=0` | exact BigInt discriminant and algebraic substitution of every root |
+| Exponential equation | `2^x=8`, `4^x=8`, `(1/2)^x=8`, `2^n=8` | exact prime-exponent comparison for every rational base factor |
+| Logarithmic equation | `log_2(x)=3`, `log_2(x-1)+log_2(x+1)=3`, `ln(x)=0`, `log_2(a)=3` | exact same-base product transformation plus every original argument's strict-positive check |
 | Algebraic transformation | `(x+1)(x-1)を展開せよ`, `x²-1を因数分解せよ` | simplify the symbolic difference to zero |
 | Base conversion | `1011(2)を10進数に変換` | convert the result back to the source base |
 | Direct percentage | `800円の25%` | reverse ratio check |
@@ -345,7 +345,7 @@ numerators, parameterized coefficients, functions, chained inequalities, and
 ambiguous slash-plus-implicit-multiplication input remain unsupported.
 
 Exponential equations currently require positive rational bases other than
-one and affine exponents in `x`. The solver accepts only identities,
+one and affine exponents in one supported variable (`a, b, c, k, m, n, t, x, y, z`). The solver accepts only identities,
 contradictions, or rational solutions that make every prime-factor exponent
 match exactly. Forms whose exact answer requires a logarithm ratio, such as
 `2^x=3` or `e^x=2`, remain unsupported until typed transcendental expressions
@@ -419,3 +419,15 @@ excluded points unless positivity is proved by exact constant/quadratic tests.
 C is independent on each connected domain interval. General internal functions
 and arbitrary domain partitioning remain unsupported. Full rules and examples:
 `calculus-shortcut-report.md`.
+
+## General variable symbols for equations and inequalities (2026-12-07)
+
+Single-variable equation and inequality solvers (linear, quadratic, rational,
+exponential, logarithmic equations; linear, quadratic, rational inequalities)
+accept any single symbol from the shared parser variable set
+`a, b, c, k, m, n, t, x, y, z` (case-insensitive to lowercase), solve through
+the exact verified `x` solver core, and restore the original variable symbol
+across the answer, conditions, steps, and verification message. Two-variable
+linear systems accept any pair of distinct symbols from the same set.
+Multi-variable single equations (such as `x^2-ax=0`), ambiguous digit suffixes
+(such as `a2-4=0`), and three-or-more-variable systems remain rejected.

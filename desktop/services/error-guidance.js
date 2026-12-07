@@ -83,9 +83,10 @@ export function buildErrorGuidance(message, inputText = "") {
   if (/等式.*1つ|連立/u.test(error)) {
     return guide(
       "連立方程式の入力形式",
-      "2元連立一次方程式（x, y）は、2本の式をカンマ「,」または改行で区切って入力してください。",
+      "2元連立一次方程式（x, y や a, b など2変数）は、2本の式をカンマ「,」または改行で区切って入力してください。",
       [
         example("2元連立一次", "x+y=3, x-y=1"),
+        example("a, b の連立", "a+b=3, a-b=1"),
       ],
     );
   }

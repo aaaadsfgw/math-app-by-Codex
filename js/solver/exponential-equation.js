@@ -18,6 +18,7 @@ import {
   parseEquationInput,
 } from "./equation-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const EXPONENTIAL_EQUATION_SOLVER_ID = "exponential-equation";
 
@@ -174,7 +175,7 @@ function solvedNoSolution(source, explanation) {
   });
 }
 
-export function solveExponentialEquation(question) {
+function solveExponentialEquationForX(question) {
   const source = parseEquationInput(question);
   if (!source.recognized) return unsupportedResult("指数方程式を検出できません。");
   if (!source.ok) {
@@ -324,6 +325,15 @@ export function solveExponentialEquation(question) {
       { type: "result", content: answer },
     ],
     verification: `${answer}を左右の全素因数指数へ代入し、各指数差が厳密に0になることを確認しました。`,
+    solverId: EXPONENTIAL_EQUATION_SOLVER_ID,
+  });
+}
+
+export function solveExponentialEquation(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: parseEquationInput,
+    buildMappedQuestion: (_parsed, left, right) => `${left}=${right}`,
+    solve: solveExponentialEquationForX,
     solverId: EXPONENTIAL_EQUATION_SOLVER_ID,
   });
 }

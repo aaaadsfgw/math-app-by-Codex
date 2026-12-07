@@ -2,6 +2,26 @@
 
 Last updated: 2026-12-07
 
+## 2026-12-07: General variable support for equations, systems, and inequalities
+
+- Added `js/solver/variable-adapter.js` using the shared parser variable set
+  (`a, b, c, k, m, n, t, x, y, z`) to map single-variable equations and
+  inequalities safely into the verified `x` solver core and restore the user's
+  variable across answers, conditions, approximations, steps, and verification.
+- Enabled general single-variable solving in `linear-equation.js`,
+  `quadratic-equation.js`, `rational-equation.js`, `exponential-equation.js`,
+  `logarithmic-equation.js`, `linear-inequality.js`, `quadratic-inequality.js`,
+  and `rational-inequality.js`, and two-variable pair solving in
+  `linear-system.js` (plus `連立方程式 ... を解け` handling in
+  `js/problem/problem-input.js` and classification in `js/category-classifier.js`).
+- Kept strict rejection of multi-variable single equations (`x^2-ax=0`),
+  ambiguous digit suffixes (`a2-4=0`), three-variable systems, and malformed
+  inputs; updated `desktop/services/error-guidance.js` and
+  `docs/supported-problems.md`.
+- Added `tests/variable-adapter.test.mjs` covering direct solvers,
+  `solveWorkflow`, and the Windows desktop worker (`createEngine`); all 1,008
+  automated tests and the static project check (462 files) passed.
+
 ## 2026-12-07: Windows desktop UI interaction bug fixes
 
 - Clicking any history item now restores its verified answer, math display,

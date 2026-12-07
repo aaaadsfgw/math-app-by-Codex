@@ -1,5 +1,6 @@
 import { parseMathExpression } from "./math-core/expression-parser.js";
 import { parseEquationInput } from "./solver/equation-input.js";
+import { detectSingleVariableForParts, scanExpressionVariables } from "./solver/variable-adapter.js";
 
 const CATEGORIES = Object.freeze([
   "一次方程式",
@@ -42,15 +43,44 @@ function addSignal(scores, reasons, category, weight, reason) {
   if (!reasons.get(category).includes(reason)) reasons.get(category).push(reason);
 }
 
-function hasEquationWithX(text) {
-  return text.includes("=") && /(?:^|[^a-z])x(?:[^a-z]|$)/i.test(text);
+function hasEquationWithSingleVariable(question, text) {
+  if (!text.includes("=")) return false;
+  if (/(?:^|[^a-z])x(?:[^a-z]|$)/i.test(text)) return true;
+  const equation = parseEquationInput(question);
+  if (!equation.ok) return false;
+  const detected = detectSingleVariableForParts([equation.leftSource, equation.rightSource]);
+  return detected.kind === "single" || detected.kind === "ambiguous";
 }
 
-function containsX(node) {
-  if (node?.type === "symbol") return node.name === "x";
-  if (node?.type === "unary") return containsX(node.argument);
-  if (node?.type === "binary") return containsX(node.left) || containsX(node.right);
-  if (node?.type === "call") return node.args.some(containsX);
+function hasSingleVariableQuadratic(question, text) {
+  if (/(?:x\s*\^\s*2|x2)(?=[^0-9]|$)/i.test(text)) return true;
+  const equation = parseEquationInput(question);
+  if (!equation.ok) return false;
+  const detected = detectSingleVariableForParts([equation.leftSource, equation.rightSource]);
+  if (detected.kind !== "single" && detected.kind !== "ambiguous") return false;
+  const v = detected.variable;
+  return new RegExp(`(?:${v}\\s*\\^\\s*2|${v}2)(?=[^0-9]|$)`, "iu").test(equation.source);
+}
+
+function hasTwoVariableSystemSignal(text) {
+  if ((text.match(/=/g)?.length ?? 0) < 2) return false;
+  if (/x/iu.test(text) && /y/iu.test(text)) return true;
+  const mathParts = text.match(/[0-9abckmntxyz.+\-*/^() \t]+=[0-9abckmntxyz.+\-*/^() \t]+/gu);
+  if (!mathParts || mathParts.length < 2) return false;
+  const vars = new Set();
+  for (const part of mathParts) {
+    const scan = scanExpressionVariables(part);
+    if (scan.hasUnknownIdentifier) return false;
+    for (const v of scan.variables) vars.add(v);
+  }
+  return vars.size === 2;
+}
+
+function containsSymbol(node, symbolName) {
+  if (node?.type === "symbol") return node.name === symbolName;
+  if (node?.type === "unary") return containsSymbol(node.argument, symbolName);
+  if (node?.type === "binary") return containsSymbol(node.left, symbolName) || containsSymbol(node.right, symbolName);
+  if (node?.type === "call") return node.args.some((arg) => containsSymbol(arg, symbolName));
   return false;
 }
 
@@ -67,16 +97,16 @@ function negativeIntegerLiteral(node) {
   );
 }
 
-function containsVariableDenominator(node) {
+function containsVariableDenominator(node, symbolName) {
   if (node?.type === "binary") {
-    if (node.operator === "/" && containsX(node.right)) return true;
-    if (node.operator === "^" && containsX(node.left) && negativeIntegerLiteral(node.right)) {
+    if (node.operator === "/" && containsSymbol(node.right, symbolName)) return true;
+    if (node.operator === "^" && containsSymbol(node.left, symbolName) && negativeIntegerLiteral(node.right)) {
       return true;
     }
-    return containsVariableDenominator(node.left) || containsVariableDenominator(node.right);
+    return containsVariableDenominator(node.left, symbolName) || containsVariableDenominator(node.right, symbolName);
   }
-  if (node?.type === "unary") return containsVariableDenominator(node.argument);
-  if (node?.type === "call") return node.args.some(containsVariableDenominator);
+  if (node?.type === "unary") return containsVariableDenominator(node.argument, symbolName);
+  if (node?.type === "call") return node.args.some((arg) => containsVariableDenominator(arg, symbolName));
   return false;
 }
 
@@ -84,9 +114,12 @@ function hasParsedVariableDenominator(question) {
   try {
     const equation = parseEquationInput(question);
     if (!equation.ok) return false;
-    const left = parseMathExpression(equation.leftSource, { symbols: ["x"] }).ast;
-    const right = parseMathExpression(equation.rightSource, { symbols: ["x"] }).ast;
-    return containsVariableDenominator(left) || containsVariableDenominator(right);
+    const detected = detectSingleVariableForParts([equation.leftSource, equation.rightSource]);
+    const variable = detected.kind === "single" ? detected.variable : "x";
+    if (detected.kind !== "default" && detected.kind !== "single") return false;
+    const left = parseMathExpression(equation.leftSource, { symbols: [variable] }).ast;
+    const right = parseMathExpression(equation.rightSource, { symbols: [variable] }).ast;
+    return containsVariableDenominator(left, variable) || containsVariableDenominator(right, variable);
   } catch {
     return false;
   }
@@ -103,11 +136,7 @@ export function classifyCategory(question) {
   }
 
   if (/連立方程式|連立して|同時に満たす/u.test(text)) addSignal(scores, reasons, "連立方程式", 8, "連立方程式を示す語を検出");
-  if (
-    /x/iu.test(text)
-    && /y/iu.test(text)
-    && (text.match(/=/g)?.length ?? 0) >= 2
-  ) {
+  if (hasTwoVariableSystemSignal(text)) {
     addSignal(scores, reasons, "連立方程式", 6, "複数の未知数と等式を検出");
   }
   if (/不等式|[<>≤≥≦≧]/u.test(relationText)) {
@@ -127,7 +156,7 @@ export function classifyCategory(question) {
   }
 
   if (/二次方程式/u.test(text)) addSignal(scores, reasons, "二次方程式", 9, "「二次方程式」を検出");
-  if (/(?:x\s*\^\s*2|x2)(?=[^0-9]|$)/i.test(text)) addSignal(scores, reasons, "二次方程式", 7, "xの2乗項を検出");
+  if (hasSingleVariableQuadratic(question, text)) addSignal(scores, reasons, "二次方程式", 7, "変数の2乗項を検出");
 
   if (/分数方程式|有理方程式/u.test(text)) {
     addSignal(scores, reasons, "分数方程式", 12, "分数方程式を示す語を検出");
@@ -138,10 +167,10 @@ export function classifyCategory(question) {
 
   if (/一次方程式/u.test(text)) addSignal(scores, reasons, "一次方程式", 9, "「一次方程式」を検出");
   if (
-    hasEquationWithX(text) &&
-    !/(?:x\s*\^\s*[2-9]|x2(?=[^0-9]|$)|[a-z0-9)]\s*\^\s*[+-]?\s*(?:x|\([^)]*x)|(?:^|[^a-z_])(?:log|ln|sin|cos|tan)(?![a-z])|√)/i.test(text)
+    hasEquationWithSingleVariable(question, text) &&
+    !/(?:[a-z]\s*\^\s*[2-9]|[a-z]2(?=[^0-9]|$)|[a-z0-9)]\s*\^\s*[+-]?\s*(?:[a-z]|\([^)]*[a-z])|(?:^|[^a-z_])(?:log|ln|sin|cos|tan)(?![a-z])|√)/i.test(text)
   ) {
-    addSignal(scores, reasons, "一次方程式", 5, "xを含む一次形式の等式を検出");
+    addSignal(scores, reasons, "一次方程式", 5, "変数を含む一次形式の等式を検出");
   }
 
   if (

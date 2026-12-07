@@ -11,6 +11,7 @@ import {
   parseEquationInput,
 } from "./equation-input.js";
 import { failedResult, solvedResult, unsupportedResult } from "./utils.js";
+import { runSingleVariableSolver } from "./variable-adapter.js";
 
 export const QUADRATIC_SOLVER_ID = "quadratic-equation";
 
@@ -65,7 +66,7 @@ function parseExactQuadratic(source) {
   return coefficients;
 }
 
-export function solveQuadraticEquation(question) {
+function solveQuadraticEquationForX(question) {
   const source = parseEquationInput(question);
   if (!source.recognized) return unsupportedResult("二次方程式を検出できません。");
   if (!source.ok) return failedResult(QUADRATIC_SOLVER_ID, source.error);
@@ -145,6 +146,15 @@ export function solveQuadraticEquation(question) {
       { type: "result", content: exactAnswer },
     ],
     verification: `表示した各根をa=${a}, b=${b}, c=${c}へ厳密代入し、有理部分と根号部分がともに0になることを確認しました。判別式D=${discriminant}。`,
+    solverId: QUADRATIC_SOLVER_ID,
+  });
+}
+
+export function solveQuadraticEquation(question) {
+  return runSingleVariableSolver(question, {
+    parseInput: parseEquationInput,
+    buildMappedQuestion: (_parsed, left, right) => `${left}=${right}`,
+    solve: solveQuadraticEquationForX,
     solverId: QUADRATIC_SOLVER_ID,
   });
 }
