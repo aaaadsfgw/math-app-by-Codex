@@ -123,10 +123,11 @@ function openWindow() {
   window = new BrowserWindow({
     title: APP_NAME,
     icon: ICON,
-    width: 580,
-    height: 760,
-    minWidth: 370,
+    width: 960,
+    height: 640,
+    minWidth: 520,
     minHeight: 460,
+    backgroundColor: "#040405",
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

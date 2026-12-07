@@ -1,6 +1,22 @@
 # Non-AI Math Engine Progress
 
-Last updated: 2026-12-02
+Last updated: 2026-12-07
+
+## 2026-12-07: Windows desktop void-black 2-pane UI redesign (D-1)
+
+- Redesigned the Windows desktop main window (`desktop/main.js`,
+  `desktop/renderer/index.html`, `renderer.js`, `styles.css`) into a borderless
+  pitch-black 2-pane workspace (960×640, `#040405` background, responsive
+  single-column collapse on narrow widths).
+- Replaced boxed cards with floating typography over void black: pill command
+  bar (`Enter` to solve, `Shift+Enter` for newline, inline capture button),
+  centered luminous math answer stage with aligned square-root overbars and
+  deduplicated approximations, open step/verification trace, persistent right
+  history stream with floating active selection, and a slide-over settings
+  drawer opened from the top-right gear button.
+- Verified the live rendered UI via Electron screenshot capture, updated
+  `tests/desktop-ux.test.mjs` and `docs/windows-desktop.md`.
+- 1,003 automated tests and the static project check (460 files) passed.
 
 ## 2026-12-02: Windows desktop calculation steps and verification evidence
 

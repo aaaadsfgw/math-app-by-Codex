@@ -193,7 +193,7 @@ test("calculator and OCR workflow record verified solutions into session history
   assert.equal(history.list()[0].answer, "5");
 });
 
-test("desktop renderer HTML keeps unique IDs, valid ARIA tabs, and matches every script selector", async () => {
+test("desktop renderer HTML keeps unique IDs, valid workspace/dialog landmarks, and matches every script selector", async () => {
   const html = await readFile(new URL("../desktop/renderer/index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../desktop/renderer/renderer.js", import.meta.url), "utf8");
 
@@ -205,13 +205,11 @@ test("desktop renderer HTML keeps unique IDs, valid ARIA tabs, and matches every
     assert.ok(idSet.has(match[1]), `Missing DOM element referenced by renderer.js: #${match[1]}`);
   }
 
-  for (const tab of ["calc", "history", "settings"]) {
-    assert.ok(idSet.has(`tab-${tab}`), `Missing tab button #tab-${tab}`);
-    assert.ok(idSet.has(`panel-${tab}`), `Missing tab panel #panel-${tab}`);
-    assert.match(html, new RegExp(`id="tab-${tab}"[^>]*aria-controls="panel-${tab}"`, "u"));
-    assert.match(html, new RegExp(`id="panel-${tab}"[^>]*role="tabpanel"`, "u"));
+  for (const requiredId of ["solve-form", "ocr-panel", "history-list", "settings-dialog", "settings-open"]) {
+    assert.ok(idSet.has(requiredId), `Missing expected desktop landmark #${requiredId}`);
   }
-  assert.match(html, /role="tablist"/u);
+  assert.match(html, /id="settings-dialog"[^>]*role="dialog"[^>]*aria-modal="true"/u);
+  assert.match(html, /aria-controls="settings-dialog"/u);
 });
 
 test("desktop worker exposes calculation steps, verification evidence, and approximation into results and history", async (t) => {

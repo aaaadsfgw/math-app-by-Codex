@@ -27,28 +27,26 @@ const historyList = byId("history-list");
 const historyEmpty = byId("history-empty");
 const historyStatus = byId("history-status");
 const historyError = byId("history-error");
-const historyCountBadge = byId("history-count-badge");
+const settingsOpen = byId("settings-open");
+const settingsClose = byId("settings-close");
+const settingsBackdrop = byId("settings-backdrop");
+const settingsDialog = byId("settings-dialog");
 const settingsAlertDot = byId("settings-alert-dot");
 const appStatusPill = byId("app-status-pill");
 const quickShortcutChip = byId("quick-shortcut-chip");
-const tabButtons = [...document.querySelectorAll(".tab-button")];
-const tabPanels = {
-  calc: byId("panel-calc"),
-  history: byId("panel-history"),
-  settings: byId("panel-settings"),
-};
+const ocrShortcutChip = byId("ocr-shortcut-chip");
+const emptyStage = byId("empty-stage");
+const calcStageSection = byId("calc-stage-section");
 
-let activeTab = "calc";
 let resultId;
 let savedKey;
 let saving = false;
 let previewId;
 let previewText = "";
 let previewImage = "";
-let lastOcrPhase = "idle";
 let canActOnPreview = false;
 let calcBusy = false;
-const openHistoryProcessIds = new Set();
+let selectedHistoryId = null;
 
 const resultKinds = {
   exact: "検証済み",
@@ -58,7 +56,7 @@ const resultKinds = {
 const sourceLabels = {
   manual: "手入力",
   shortcut: "ショートカット",
-  ocr: "画像OCR",
+  ocr: "OCR",
 };
 const stepTypeLabels = {
   input: "入力",
@@ -77,24 +75,30 @@ for (const key of "ABCDEFGHIJKLMNOPQRSTUVWYZ") {
   shortcutKey.add(new Option(key, key));
 }
 
-function selectTab(name, { focusTab = false } = {}) {
-  if (!(name in tabPanels)) return;
-  activeTab = name;
-  for (const button of tabButtons) {
-    const selected = button.dataset.tab === name;
-    button.classList.toggle("is-active", selected);
-    button.setAttribute("aria-selected", String(selected));
-    button.tabIndex = selected ? 0 : -1;
-    if (selected && focusTab) button.focus();
-  }
-  for (const [key, panel] of Object.entries(tabPanels)) {
-    panel.hidden = key !== name;
-  }
+function autoResizeQuestion() {
+  question.style.height = "auto";
+  const maxHeight = 112;
+  question.style.height = `${Math.min(question.scrollHeight, maxHeight)}px`;
 }
 
 function updateQuestionControls() {
   const hasText = question.value.length > 0;
+  clearQuestion.hidden = !hasText;
   clearQuestion.disabled = calcBusy || !hasText;
+  autoResizeQuestion();
+}
+
+function openSettings() {
+  settingsBackdrop.hidden = false;
+  settingsOpen.setAttribute("aria-expanded", "true");
+  settingsClose.focus();
+}
+
+function closeSettings() {
+  if (settingsBackdrop.hidden) return;
+  settingsBackdrop.hidden = true;
+  settingsOpen.setAttribute("aria-expanded", "false");
+  settingsOpen.focus();
 }
 
 function showError(element, message) {
@@ -222,7 +226,7 @@ function renderMathDisplay(container, displayTree, fallbackText, rawElement = nu
   }
   if (rawElement) {
     const showRaw = hasRichMath(displayTree) || /[*^/]/.test(text);
-    rawElement.textContent = showRaw ? `コピー用テキスト: ${text}` : "";
+    rawElement.textContent = showRaw ? text : "";
     rawElement.hidden = !showRaw;
   }
 }
@@ -231,8 +235,15 @@ function renderApprox(element, answer, approximateAnswer) {
   const approx = typeof approximateAnswer === "string" ? approximateAnswer.trim() : "";
   const cleanAnswer = typeof answer === "string" ? answer.trim() : "";
   const show = Boolean(approx) && !cleanAnswer.includes(approx);
-  element.textContent = show ? `近似値: ${approx}` : "";
+  element.textContent = show ? (approx.includes("≈") ? approx : `≈ ${approx}`) : "";
   element.hidden = !show;
+}
+
+function formatVerifiedHeader(result) {
+  if (!result) return "";
+  const base = resultKinds[result.kind] ?? "検証済み";
+  const category = typeof result.category === "string" ? result.category.trim() : "";
+  return category ? `✓ ${base} · ${category}` : `✓ ${base}`;
 }
 
 function renderProcessContent(container, result) {
@@ -240,14 +251,6 @@ function renderProcessContent(container, result) {
   if (!result) return;
   const steps = Array.isArray(result.steps) ? result.steps : [];
   const verification = typeof result.verification === "string" ? result.verification.trim() : "";
-  const category = typeof result.category === "string" ? result.category.trim() : "";
-
-  if (category) {
-    const catEl = document.createElement("p");
-    catEl.className = "process-category muted";
-    catEl.textContent = `分類: ${category}`;
-    container.append(catEl);
-  }
 
   if (steps.length) {
     const list = document.createElement("ol");
@@ -255,43 +258,35 @@ function renderProcessContent(container, result) {
     steps.forEach((step, index) => {
       const item = document.createElement("li");
       item.className = "process-step";
-
-      const head = document.createElement("div");
-      head.className = "process-step-head";
-      head.append(
-        span("process-step-index", `${index + 1}`),
-        span(`process-step-badge type-${step.type}`, stepTypeLabels[step.type] ?? "過程"),
-      );
-      item.append(head);
+      const idx = span("process-step-index", `${index + 1}.`);
+      const body = document.createElement("div");
+      body.className = "process-step-content";
 
       if (step.content) {
         const mathEl = document.createElement("div");
         mathEl.className = "process-step-math";
         renderMathDisplay(mathEl, step.contentDisplay, step.content);
-        item.append(mathEl);
+        body.append(mathEl);
       }
       if (step.explanation) {
         const note = document.createElement("p");
-        note.className = "process-step-note muted";
+        note.className = "process-step-note";
         note.textContent = step.explanation;
-        item.append(note);
+        body.append(note);
       }
+      const tag = span(`process-step-tag type-${step.type}`, stepTypeLabels[step.type] ?? "");
+      item.append(idx, body);
+      if (tag.textContent) item.append(tag);
       list.append(item);
     });
     container.append(list);
   }
 
   if (verification) {
-    const box = document.createElement("div");
-    box.className = "verification-box";
-    const heading = document.createElement("p");
-    heading.className = "verification-title";
-    heading.textContent = "✓ 検算の根拠";
-    const detail = document.createElement("p");
-    detail.className = "verification-text";
-    detail.textContent = verification;
-    box.append(heading, detail);
-    container.append(box);
+    const line = document.createElement("p");
+    line.className = "verification-line";
+    line.textContent = `✓ ${verification}`;
+    container.append(line);
   }
 }
 
@@ -301,14 +296,13 @@ function renderProcessDetails(detailsEl, summaryEl, bodyEl, result, resetOpen) {
   const hasProcess = steps.length > 0 || Boolean(verification);
   detailsEl.hidden = !hasProcess;
   if (!hasProcess) {
-    detailsEl.open = false;
     bodyEl.replaceChildren();
     return;
   }
-  if (resetOpen) detailsEl.open = false;
+  if (resetOpen) detailsEl.open = true;
   summaryEl.textContent = steps.length
-    ? `計算過程と検算の根拠を見る（${steps.length}ステップ）`
-    : "検算の根拠を見る";
+    ? `計算過程・検算 (${steps.length})`
+    : "検算の根拠";
   renderProcessContent(bodyEl, result);
 }
 
@@ -327,9 +321,6 @@ function renderErrorGuidance(container, guidance, onInsertExample) {
   container.append(title, hint);
 
   if (Array.isArray(guidance.examples) && guidance.examples.length) {
-    const label = document.createElement("p");
-    label.className = "guidance-examples-label muted";
-    label.textContent = "入力例（クリックで入力欄にセット）:";
     const list = document.createElement("div");
     list.className = "example-chips";
     for (const item of guidance.examples) {
@@ -343,7 +334,7 @@ function renderErrorGuidance(container, guidance, onInsertExample) {
       button.addEventListener("click", () => onInsertExample(item.value));
       list.append(button);
     }
-    container.append(label, list);
+    container.append(list);
   }
   container.hidden = false;
 }
@@ -361,13 +352,13 @@ function updateStatusPill(calculation, ocr) {
     label = "範囲選択中";
     stateClass = "state-working";
   } else if (ocr.phase === "recognizing") {
-    label = "画像認識中";
+    label = "認識中";
     stateClass = "state-working";
   } else if (ocr.phase === "calculating") {
     label = "OCR計算中";
     stateClass = "state-working";
   } else if (ocr.phase === "review" || ocr.phase === "error" || ocr.phase === "calculation-error") {
-    label = "確認が必要";
+    label = "確認";
     stateClass = "state-warn";
   } else if (calculation.phase === "starting") {
     label = "準備中";
@@ -380,28 +371,36 @@ function updateStatusPill(calculation, ocr) {
     stateClass = "state-warn";
   }
   appStatusPill.textContent = label;
-  appStatusPill.className = `status-pill ${stateClass}`;
+  appStatusPill.className = `live-dot ${stateClass}`;
 }
 
 function renderHistory(entries, statusText, errorText, actionsDisabled) {
   const items = Array.isArray(entries) ? entries : [];
-  historyCountBadge.textContent = String(items.length);
-  historyCountBadge.hidden = items.length === 0;
+  if (!items.some((entry) => entry.id === selectedHistoryId)) {
+    selectedHistoryId = items[0]?.id ?? null;
+  }
   historyClear.disabled = actionsDisabled || items.length === 0;
   historyStatus.textContent = statusText || "";
   historyStatus.hidden = !statusText;
   showError(historyError, errorText || "");
   historyEmpty.hidden = items.length > 0;
   historyList.hidden = items.length === 0;
-  historyList.replaceChildren(...items.map((entry) => {
+
+  historyList.replaceChildren(...items.map((entry, index) => {
+    const active = entry.id === selectedHistoryId;
     const li = document.createElement("li");
-    li.className = "history-item";
+    li.className = `history-item${active ? " is-active" : ""}`;
 
     const meta = document.createElement("div");
     meta.className = "history-meta";
-    const badge = span(`history-badge source-${entry.source}`, sourceLabels[entry.source] ?? entry.source);
-    const time = span("history-time muted", formatTime(entry.createdAt));
-    meta.append(badge, time);
+    const leftMeta = document.createElement("div");
+    leftMeta.className = "history-meta-left";
+    leftMeta.append(
+      span("history-rank", `${index + 1}`),
+      span(`history-tag source-${entry.source}`, sourceLabels[entry.source] ?? entry.source),
+    );
+    const time = span("history-time", formatTime(entry.createdAt));
+    meta.append(leftMeta, time);
     li.append(meta);
 
     if (entry.question) {
@@ -411,60 +410,53 @@ function renderHistory(entries, statusText, errorText, actionsDisabled) {
       li.append(qEl);
     }
 
+    const ansRow = document.createElement("div");
+    ansRow.className = "history-answer-row";
+    ansRow.append(span("history-arrow", "→"));
     const ansWrap = document.createElement("div");
-    ansWrap.className = "history-answer math-box compact";
+    ansWrap.className = "history-answer";
     renderMathDisplay(ansWrap, entry.answerDisplay, entry.answer);
-    li.append(ansWrap);
-
-    if (Array.isArray(entry.conditions) && entry.conditions.length) {
-      const condEl = document.createElement("p");
-      condEl.className = "history-conditions muted";
-      condEl.textContent = `条件: ${entry.conditions.join("、")}`;
-      li.append(condEl);
-    }
-
-    const hasSteps = Array.isArray(entry.steps) && entry.steps.length > 0;
-    const hasVerification = typeof entry.verification === "string" && entry.verification.trim().length > 0;
-    if (hasSteps || hasVerification) {
-      const details = document.createElement("details");
-      details.className = "process-details compact";
-      details.open = openHistoryProcessIds.has(entry.id);
-      details.addEventListener("toggle", () => {
-        if (details.open) openHistoryProcessIds.add(entry.id);
-        else openHistoryProcessIds.delete(entry.id);
-      });
-      const summary = document.createElement("summary");
-      summary.textContent = hasSteps
-        ? `計算過程と検算の根拠（${entry.steps.length}ステップ）`
-        : "検算の根拠を見る";
-      const body = document.createElement("div");
-      body.className = "process-body";
-      renderProcessContent(body, entry);
-      details.append(summary, body);
-      li.append(details);
-    }
+    ansRow.append(ansWrap);
+    li.append(ansRow);
 
     const actions = document.createElement("div");
     actions.className = "history-actions";
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
-    copyBtn.textContent = "解答をコピー";
+    copyBtn.className = "history-action-btn";
+    copyBtn.textContent = "コピー";
     copyBtn.disabled = actionsDisabled;
-    copyBtn.addEventListener("click", () => void invoke(() => api.copyHistory(entry.id), historyError));
+    copyBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      selectedHistoryId = entry.id;
+      void invoke(() => api.copyHistory(entry.id), historyError);
+    });
 
     const loadBtn = document.createElement("button");
     loadBtn.type = "button";
-    loadBtn.textContent = "入力欄へ読み込む";
+    loadBtn.className = "history-action-btn";
+    loadBtn.textContent = "入力へ";
     loadBtn.disabled = !entry.question;
-    loadBtn.addEventListener("click", () => {
+    loadBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      selectedHistoryId = entry.id;
       question.value = entry.question;
       updateQuestionControls();
-      selectTab("calc");
       question.focus();
+      renderHistory(items, statusText, errorText, actionsDisabled);
     });
 
     actions.append(copyBtn, loadBtn);
     li.append(actions);
+
+    li.addEventListener("click", () => {
+      selectedHistoryId = entry.id;
+      if (entry.question) {
+        question.value = entry.question;
+        updateQuestionControls();
+      }
+      renderHistory(items, statusText, errorText, actionsDisabled);
+    });
     return li;
   }));
 }
@@ -481,22 +473,17 @@ function renderOcr(ocr, mathBusy, blocked) {
   const processing = phase === "selecting" || phase === "recognizing" || phase === "calculating";
   const failed = phase === "error" || phase === "calculation-error";
   const nextText = preview?.text ?? "";
-
   const isNewPreview = previewId !== preview?.id;
+
   if (isNewPreview) {
     ocrDraft.value = nextText;
     ocrOriginal.open = false;
     ocrDetails.open = false;
-    if (preview && activeTab !== "calc") selectTab("calc");
   } else if (nextText !== previewText && ocrDraft.value === previewText) {
     ocrDraft.value = nextText;
   }
-  if (phase !== lastOcrPhase && (processing || phase === "review" || failed)) {
-    if (activeTab !== "calc") selectTab("calc");
-  }
   previewId = preview?.id;
   previewText = nextText;
-  lastOcrPhase = phase;
 
   const showPanel = processing || !!preview || failed || (phase !== "idle" && Boolean(message));
   ocrPanel.hidden = !showPanel;
@@ -509,8 +496,8 @@ function renderOcr(ocr, mathBusy, blocked) {
   }
   ocrImage.hidden = !imageUrl;
 
-  const modelName = preview?.model === "pix2text" ? "Pix2Text MFR 1.5" : "IBEM";
-  byId("ocr-model-used").textContent = preview?.model ? `使用モデル: ${modelName}` : "";
+  const modelName = preview?.model === "pix2text" ? "Pix2Text" : "IBEM";
+  byId("ocr-model-used").textContent = preview?.model ? modelName : "";
   byId("ocr-model-used").hidden = !preview?.model;
   byId("ocr-fields").hidden = !preview?.model;
   byId("ocr-label").textContent = preview?.label || "—";
@@ -526,7 +513,7 @@ function renderOcr(ocr, mathBusy, blocked) {
   byId("ocr-result").hidden = !result;
   renderMathDisplay(byId("ocr-answer"), result?.answerDisplay, result?.answer ?? "", byId("ocr-answer-raw"));
   renderApprox(byId("ocr-approx"), result?.answer, result?.approximateAnswer);
-  byId("ocr-result-kind").textContent = result ? (resultKinds[result.kind] ?? "検証済み") : "";
+  byId("ocr-result-kind").textContent = formatVerifiedHeader(result);
   renderList(byId("ocr-conditions"), result?.conditions);
   renderProcessDetails(
     byId("ocr-process"),
@@ -561,6 +548,7 @@ function renderOcr(ocr, mathBusy, blocked) {
       question.focus();
     }
   });
+  return showPanel;
 }
 
 function render({ calculation, preferences, activeKey, settingsError,
@@ -571,23 +559,31 @@ function render({ calculation, preferences, activeKey, settingsError,
   calcBusy = busy || calculationBlocked;
   const isNewResult = resultId !== result?.id;
   resultId = result?.id;
+
   solve.disabled = calcBusy;
   copy.disabled = calcBusy || !result;
   ocrStart.disabled = !ocrAvailable || calcBusy;
   updateQuestionControls();
   updateStatusPill(calculation, ocr);
 
-  byId("status").textContent = phase === "error" ? "操作を完了できませんでした。" : message;
+  const ocrVisible = renderOcr(ocr, busy, calculationBlocked);
+  const statusEl = byId("status");
+  const showStatus = phase === "starting" || phase === "working"
+    || (phase === "success" && message.includes("クリップボード"));
+  statusEl.textContent = showStatus ? message : "";
+  statusEl.hidden = !showStatus;
+
   showError(byId("error"), phase === "error" ? message : "");
   renderErrorGuidance(byId("error-guidance"), phase === "error" ? guidance : null, (value) => {
     question.value = value;
     updateQuestionControls();
     question.focus();
   });
+
   byId("result").hidden = !result;
   renderMathDisplay(byId("answer"), result?.answerDisplay, result?.answer ?? "", byId("answer-raw"));
   renderApprox(byId("answer-approx"), result?.answer, result?.approximateAnswer);
-  byId("result-kind").textContent = resultKinds[result?.kind] ?? "検証済み";
+  byId("result-kind").textContent = formatVerifiedHeader(result);
   renderList(byId("conditions"), result?.conditions);
   renderProcessDetails(
     byId("calc-process"),
@@ -596,6 +592,10 @@ function render({ calculation, preferences, activeKey, settingsError,
     result,
     isNewResult,
   );
+
+  const hasCalcContent = Boolean(result) || phase === "error" || showStatus;
+  emptyStage.hidden = hasCalcContent || ocrVisible;
+  calcStageSection.hidden = ocrVisible && !hasCalcContent;
 
   if (savedKey !== preferences.shortcutKey || saving) shortcutKey.value = preferences.shortcutKey;
   savedKey = preferences.shortcutKey;
@@ -608,19 +608,21 @@ function render({ calculation, preferences, activeKey, settingsError,
   ocrModel.disabled = saving || calculationBlocked;
   byId("ocr-model-hint").hidden = pix2textAvailable;
 
-  const shortcutLabel = activeKey
-    ? `Ctrl+Shift+${activeKey} · クリップボード計算`
-    : `Ctrl+Shift+${savedKey} · 未登録`;
-  byId("shortcut-status").textContent = shortcutLabel;
-  quickShortcutChip.textContent = shortcutLabel;
+  byId("shortcut-status").textContent = activeKey
+    ? `Ctrl+Shift+${activeKey} · クリップボード計算が有効`
+    : `Ctrl+Shift+${savedKey} · 未登録（他のアプリと競合）`;
+  quickShortcutChip.textContent = `Ctrl+Shift+${activeKey || savedKey}`;
   quickShortcutChip.classList.toggle("is-warn", !activeKey);
+  ocrShortcutChip.classList.toggle("is-warn", !ocrShortcutActive && Boolean(ocrShortcutError));
 
   showError(byId("settings-error"), settingsError);
   byId("ocr-shortcut-hint").hidden = !ocrShortcutActive;
   showError(byId("ocr-shortcut-error"), ocrShortcutError);
   settingsAlertDot.hidden = !settingsError && !ocrShortcutError && Boolean(activeKey);
 
-  renderOcr(ocr, busy, calculationBlocked);
+  if (isNewResult && Array.isArray(history) && history.length) {
+    selectedHistoryId = history[0].id;
+  }
   renderHistory(history, nextHistoryStatus, nextHistoryError, calcBusy);
 }
 
@@ -647,26 +649,30 @@ async function save(action) {
   }
 }
 
-for (const button of tabButtons) {
-  button.addEventListener("click", () => selectTab(button.dataset.tab));
-  button.addEventListener("keydown", (event) => {
-    const currentIndex = tabButtons.indexOf(button);
-    let nextIndex = -1;
-    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabButtons.length;
-    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = tabButtons.length - 1;
-    if (nextIndex >= 0) {
-      event.preventDefault();
-      selectTab(tabButtons[nextIndex].dataset.tab, { focusTab: true });
-    }
+settingsOpen.addEventListener("click", openSettings);
+settingsClose.addEventListener("click", closeSettings);
+settingsBackdrop.addEventListener("click", (event) => {
+  if (event.target === settingsBackdrop) closeSettings();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !settingsBackdrop.hidden) {
+    event.preventDefault();
+    closeSettings();
+  }
+});
+
+for (const button of document.querySelectorAll(".sample-pill")) {
+  button.addEventListener("click", () => {
+    question.value = button.dataset.sample || "";
+    updateQuestionControls();
+    if (!solve.disabled) void invoke(() => api.solve(question.value), byId("error"));
   });
 }
 
 ocrStart.addEventListener("click", () => void invoke(api.startOcr, ocrError));
 question.addEventListener("input", updateQuestionControls);
 question.addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !solve.disabled) {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !solve.disabled) {
     event.preventDefault();
     void invoke(() => api.solve(question.value), byId("error"));
   }
