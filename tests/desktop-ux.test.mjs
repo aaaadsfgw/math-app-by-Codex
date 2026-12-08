@@ -7,6 +7,7 @@ import { buildErrorGuidance } from "../desktop/services/error-guidance.js";
 import { createSessionHistory } from "../desktop/services/history.js";
 import { buildMathDisplay } from "../desktop/services/math-display.js";
 import { createOcrWorkflow } from "../desktop/services/ocr-workflow.js";
+import { APP_USER_MODEL_ID, applyTaskbarAppDetails, buildTaskbarAppDetails } from "../desktop/services/taskbar.js";
 
 function collectTypes(node, types = new Set()) {
   if (!node || typeof node !== "object") return types;
@@ -244,4 +245,51 @@ test("desktop worker exposes calculation steps, verification evidence, and appro
   assert.equal(saved[0].verification, integral.verification);
   assert.equal(saved[1].category, "二次方程式");
   assert.equal(saved[1].approximateAnswer, quad.approximateAnswer);
+});
+
+test("buildTaskbarAppDetails produces a valid Windows relaunch command for unpackaged and packaged launches", () => {
+  const unpackaged = buildTaskbarAppDetails({
+    isPackaged: false,
+    execPath: "C:\\Users\\test\\app\\node_modules\\electron\\dist\\electron.exe",
+    appPath: "C:\\Users\\test\\ドキュメント\\app\\",
+    iconPath: "C:\\Users\\test\\ドキュメント\\app\\desktop\\icon.ico",
+    displayName: "電卓",
+  });
+  assert.deepEqual(unpackaged, {
+    appId: APP_USER_MODEL_ID,
+    relaunchCommand: "\"C:\\Users\\test\\app\\node_modules\\electron\\dist\\electron.exe\" \"C:\\Users\\test\\ドキュメント\\app\"",
+    relaunchDisplayName: "電卓",
+    appIconPath: "C:\\Users\\test\\ドキュメント\\app\\desktop\\icon.ico",
+    appIconIndex: 0,
+  });
+
+  const packaged = buildTaskbarAppDetails({
+    isPackaged: true,
+    execPath: "C:\\Program Files\\Dentaku\\Dentaku.exe",
+    appPath: "",
+    iconPath: "C:\\Program Files\\Dentaku\\icon.ico",
+    displayName: "電卓",
+  });
+  assert.equal(packaged.relaunchCommand, "\"C:\\Program Files\\Dentaku\\Dentaku.exe\"");
+  assert.equal(packaged.relaunchDisplayName, "電卓");
+
+  let received = null;
+  const mockWindow = { setAppDetails(details) { received = details; } };
+  assert.equal(applyTaskbarAppDetails(mockWindow, {
+    isPackaged: false,
+    execPath: "C:\\electron.exe",
+    appPath: "C:\\app",
+    displayName: "電卓",
+  }, { platform: "darwin" }), null);
+  assert.equal(received, null);
+
+  applyTaskbarAppDetails(mockWindow, {
+    isPackaged: false,
+    execPath: "C:\\electron.exe",
+    appPath: "C:\\app",
+    iconPath: "C:\\app\\icon.ico",
+    displayName: "電卓",
+  }, { platform: "win32" });
+  assert.equal(received?.appId, APP_USER_MODEL_ID);
+  assert.equal(received?.relaunchCommand, "\"C:\\electron.exe\" \"C:\\app\"");
 });

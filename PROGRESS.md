@@ -2,6 +2,20 @@
 
 Last updated: 2026-12-08
 
+## 2026-12-08: Fix Windows taskbar pinning for unpackaged Electron launch
+
+- Added `desktop/services/taskbar.js` (`APP_USER_MODEL_ID`,
+  `buildTaskbarAppDetails`, `applyTaskbarAppDetails`) and wired
+  `app.setAppUserModelId` and `BrowserWindow#setAppDetails` in `desktop/main.js`
+  so pinning the running window to the Windows taskbar records the project path
+  (`"<electron.exe>" "<projectRoot>"`), `.ico` icon, and display name (`電卓`)
+  instead of pinning bare `electron.exe`.
+- Added unit tests in `tests/desktop-ux.test.mjs`, updated
+  `docs/windows-desktop.md`, and verified live `BrowserWindow#setAppDetails`
+  execution from a separate working directory (`%TEMP%`) in Electron 45.2.3.
+- Verified with `npm.cmd run check` (462 files) and `npm.cmd test` (1,009
+  passing tests, 0 failures).
+
 ## 2026-12-08: Rename Windows desktop app to 電卓 and Setup.cmd
 
 - Renamed the Windows desktop app's user-facing name to `電卓` across

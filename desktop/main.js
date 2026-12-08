@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu,
@@ -16,11 +16,14 @@ import { loadPreferences, savePreferences, validOcrModel, validShortcutKey } fro
 import { createPix2TextService } from "./services/pix2text.js";
 import { createScreenCapture } from "./services/screen-capture.js";
 import { createShortcutRegistration } from "./services/shortcuts.js";
+import { APP_USER_MODEL_ID, applyTaskbarAppDetails } from "./services/taskbar.js";
 import { logStartupFailure } from "./startup-log.js";
 
 const APP_NAME = "電卓";
+const PROJECT_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PAGE = new URL("./renderer/index.html", import.meta.url);
 const ICON = fileURLToPath(new URL("./icon.png", import.meta.url));
+const TASKBAR_ICON = fileURLToPath(new URL("./icon.ico", import.meta.url));
 const PRELOAD = fileURLToPath(new URL("./preload.cjs", import.meta.url));
 let window;
 let tray;
@@ -122,7 +125,7 @@ function openWindow() {
 
   window = new BrowserWindow({
     title: APP_NAME,
-    icon: ICON,
+    icon: process.platform === "win32" ? TASKBAR_ICON : ICON,
     width: 960,
     height: 640,
     minWidth: 520,
@@ -137,6 +140,14 @@ function openWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+  applyTaskbarAppDetails(window, {
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    appPath: PROJECT_ROOT,
+    iconPath: TASKBAR_ICON,
+    appId: APP_USER_MODEL_ID,
+    displayName: APP_NAME,
   });
   const contents = window.webContents;
   contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -269,9 +280,6 @@ function registerIpc() {
 }
 
 async function start() {
-  if (process.platform === "win32") {
-    app.setAppUserModelId(app.isPackaged ? "MathStudyLog.Desktop" : process.execPath);
-  }
   Menu.setApplicationMenu(null);
   preferencesPath = join(app.getPath("userData"), "desktop-preferences.json");
   preferences = loadPreferences(preferencesPath);
@@ -347,6 +355,9 @@ async function start() {
 }
 
 app.setName(APP_NAME);
+if (process.platform === "win32") {
+  app.setAppUserModelId(APP_USER_MODEL_ID);
+}
 registerOcrScheme(protocol);
 if (!app.requestSingleInstanceLock()) {
   app.quit();
