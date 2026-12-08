@@ -31,11 +31,12 @@ function writeLog(message) {
 }
 
 function createShortcut() {
-  var path = files.BuildPath(shell.SpecialFolders("Desktop"), "Math Study Log.lnk");
+  var appName = "\u96fb\u5353";
+  var path = files.BuildPath(shell.SpecialFolders("Desktop"), appName + ".lnk");
   var shortcut = shell.CreateShortcut(path);
-  var description = "Math Study Log - Development source";
+  var description = appName + " - Development source";
   if (files.FileExists(path) && shortcut.Description !== description) {
-    throw new Error("A different Math Study Log shortcut already exists: " + path);
+    throw new Error("A different shortcut already exists: " + path);
   }
   shortcut.TargetPath = files.BuildPath(files.GetParentFolderName(WScript.FullName), "wscript.exe");
   shortcut.Arguments = "//nologo //E:JScript " + quote(WScript.ScriptFullName);
@@ -54,7 +55,7 @@ function launch() {
   launchLog = files.BuildPath(logDirectory, "launch.log");
   writeLog("Starting from " + project);
   if (!files.FileExists(files.BuildPath(project, electron))) {
-    throw new Error("Electron was not found. Run Setup Math Study Log.cmd again.");
+    throw new Error("Electron was not found. Run Setup.cmd again.");
   }
   if (!files.FileExists(files.BuildPath(project, "package.json"))) {
     throw new Error("The project's package.json was not found. Run setup in the project folder.");

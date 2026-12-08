@@ -23,7 +23,7 @@ if errorlevel 1 goto failed
 "%SystemRoot%\System32\cscript.exe" //nologo //E:JScript "desktop\windows-shortcut.js" setup
 if errorlevel 1 goto failed
 
-echo Setup complete. Open Math Study Log on your desktop.
+echo Setup complete. Open the desktop shortcut to start.
 popd
 pause
 exit /b 0

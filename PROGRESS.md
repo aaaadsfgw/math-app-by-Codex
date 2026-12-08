@@ -1,6 +1,22 @@
 # Non-AI Math Engine Progress
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
+
+## 2026-12-08: Rename Windows desktop app to 電卓 and Setup.cmd
+
+- Renamed the Windows desktop app's user-facing name to `電卓` across
+  `desktop/main.js`, `desktop/renderer/index.html`,
+  `desktop/capture-overlay/index.html`, `desktop/ocr-host/index.html`,
+  `desktop/services/screen-capture.js`, `desktop/services/pix2text.js`,
+  `desktop/windows-shortcut.js` (using ASCII Unicode escapes `\u96fb\u5353`
+  for WSH/JScript codepage safety), and Windows OCR smoke scripts.
+- Renamed `Setup Math Study Log.cmd` to `Setup.cmd` while keeping internal
+  `%LOCALAPPDATA%\Math Study Log` paths unchanged to preserve existing
+  Pix2Text Python runtimes and avoid non-ASCII path issues.
+- Updated `README.md`, `docs/spec.md`, and `docs/windows-desktop.md` to match
+  the `電卓` branding and `Setup.cmd` workflow.
+- Verified with `npm.cmd run check` (461 files) and `npm.cmd test` (1,008
+  passing tests, 0 failures).
 
 ## 2026-12-07: Repository cleanup and Windows-first documentation refresh
 

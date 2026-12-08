@@ -65,7 +65,7 @@ function sameBounds(a, b) {
 function overlayWindow(BrowserWindow, bounds) {
   const window = new BrowserWindow({
     ...bounds,
-    title: "Math Study Log 画面範囲選択",
+    title: "電卓 画面範囲選択",
     show: false,
     frame: false,
     transparent: true,

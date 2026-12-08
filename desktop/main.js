@@ -18,7 +18,7 @@ import { createScreenCapture } from "./services/screen-capture.js";
 import { createShortcutRegistration } from "./services/shortcuts.js";
 import { logStartupFailure } from "./startup-log.js";
 
-const APP_NAME = "Math Study Log";
+const APP_NAME = "電卓";
 const PAGE = new URL("./renderer/index.html", import.meta.url);
 const ICON = fileURLToPath(new URL("./icon.png", import.meta.url));
 const PRELOAD = fileURLToPath(new URL("./preload.cjs", import.meta.url));
@@ -293,7 +293,7 @@ async function start() {
   tray = new Tray(ICON);
   tray.setToolTip(APP_NAME);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Math Study Log を開く", click: openWindow },
+    { label: "電卓を開く", click: openWindow },
     { label: "画像からの計算を中止", click: () => ocr?.cancel() },
     { type: "separator" },
     { label: "完全終了", click: () => app.quit() },

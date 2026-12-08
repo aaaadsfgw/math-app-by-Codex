@@ -7,7 +7,7 @@ import { createScreenCapture } from "../desktop/services/screen-capture.js";
 async function getOverlay() {
   for (let count = 0; count < 150; count++) {
     const window = BrowserWindow.getFocusedWindow();
-    if (window?.getTitle() === "Math Study Log 画面範囲選択" && window.isVisible()) return window;
+    if (window?.getTitle() === "電卓 画面範囲選択" && window.isVisible()) return window;
     await delay(20);
   }
   throw new Error("The selection overlay did not receive focus.");

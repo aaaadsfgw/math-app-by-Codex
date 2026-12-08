@@ -220,7 +220,7 @@ async function smoke() {
       const trigger = press(captureKey);
       const overlay = await waitFor(() => {
         const focused = BrowserWindow.getFocusedWindow();
-        return focused?.getTitle() === "Math Study Log 画面範囲選択" && focused.isVisible() && focused;
+        return focused?.getTitle() === "電卓 画面範囲選択" && focused.isVisible() && focused;
       }, `The registered Ctrl+Shift+${captureKey} did not show the selection overlay.`);
       await trigger;
       const content = fixture.getContentBounds();

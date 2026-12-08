@@ -176,7 +176,7 @@ export function createPix2TextService({
         throw new TypeError("timeoutMs must be a positive integer at most 120000.");
       }
       if (!worker && !isAvailable()) {
-        throw ocrError("OCR_MODEL_NOT_INSTALLED", "Pix2Textを使用するには、Math Study Logのセットアップを実行してください。");
+        throw ocrError("OCR_MODEL_NOT_INSTALLED", "Pix2Textを使用するには、Setup.cmd でセットアップを実行してください。");
       }
 
       clearIdleTimer();
