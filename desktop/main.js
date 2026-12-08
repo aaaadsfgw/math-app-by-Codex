@@ -298,7 +298,7 @@ async function start() {
   shortcuts = createShortcutRegistration({ globalShortcut, onCalculate: onShortcut, onCapture: () => ocr?.start() });
   registerIpc();
 
-  tray = new Tray(ICON);
+  tray = new Tray(process.platform === "win32" ? TASKBAR_ICON : ICON);
   tray.setToolTip(APP_NAME);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "電卓を開く", click: openWindow },

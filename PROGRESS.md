@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-08
 
+## 2026-12-08: Replace desktop app icon with monochrome black arithmetic icon
+
+- Replaced the blue circular icon (`desktop/icon.png` and `desktop/icon.ico`)
+  with the monochrome dark-theme `＋ − × ＝` design (256×256 PNG and a
+  7-size Windows `.ico` bundling 16, 24, 32, 48, 64, 128, and 256px bitmaps
+  tuned for legibility at small taskbar/tray sizes).
+- Switched the Windows tray icon in `desktop/main.js` to load the multi-size
+  `desktop/icon.ico` directly and verified `nativeImage` / `Tray` loading in
+  Electron.
+- Verified with `npm.cmd run check` (462 files) and `npm.cmd test` (1,009
+  passing tests, 0 failures).
+
 ## 2026-12-08: Fix Windows taskbar pinning for unpackaged Electron launch
 
 - Added `desktop/services/taskbar.js` (`APP_USER_MODEL_ID`,
